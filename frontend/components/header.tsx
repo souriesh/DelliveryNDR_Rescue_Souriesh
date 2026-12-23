@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { request } from "@/lib/api";
 import { RelativeTime } from "@/components/time";
 import { useStatus } from "@/components/status";
 
 const PAGES = [
   { href: "/", label: "NDRs" },
+  { href: "/cases", label: "Cases" },
   { href: "/ingestion", label: "Ingestion" },
   { href: "/quarantine", label: "Quarantine" },
 ];
@@ -32,31 +33,16 @@ const PROBLEMS = {
 };
 
 export function Header() {
-  const pathname = usePathname();
-  const { status, problem } = useStatus();
+  const { problem } = useStatus();
 
   return (
     <header>
       <div className="bg-band text-band-ink">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-8 gap-y-2 px-4 py-3 sm:px-6">
           <span className="text-lg font-semibold tracking-tight">NDR Rescue</span>
-          <nav className="-mx-3 flex">
-            {PAGES.map(({ href, label }) => (
-              <Link
-                key={href}
-                href={href}
-                aria-current={pathname === href ? "page" : undefined}
-                className="rounded-md px-3 py-2 text-sm text-band-muted hover:text-band-ink aria-[current]:bg-white/12 aria-[current]:font-medium aria-[current]:text-band-ink"
-              >
-                {label}
-                {href === "/quarantine" && !!status?.quarantined && (
-                  <span className="ml-1.5 rounded bg-warn-soft px-1.5 py-0.5 text-xs font-medium text-warn">
-                    {status.quarantined}
-                  </span>
-                )}
-              </Link>
-            ))}
-          </nav>
+          <Suspense fallback={<Nav pathname={null} />}>
+            <CurrentNav />
+          </Suspense>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 sm:ml-auto">
             <Activity />
             <CheckNow />
@@ -73,6 +59,34 @@ export function Header() {
         </div>
       )}
     </header>
+  );
+}
+
+/** The path of a dynamic page is only known in the browser, hence the Suspense around this. */
+function CurrentNav() {
+  return <Nav pathname={usePathname()} />;
+}
+
+function Nav({ pathname }: { pathname: string | null }) {
+  const { status } = useStatus();
+  return (
+    <nav className="-mx-3 flex">
+      {PAGES.map(({ href, label }) => (
+        <Link
+          key={href}
+          href={href}
+          aria-current={pathname === href || pathname?.startsWith(`${href}/`) ? "page" : undefined}
+          className="rounded-md px-3 py-2 text-sm text-band-muted hover:text-band-ink aria-[current]:bg-white/12 aria-[current]:font-medium aria-[current]:text-band-ink"
+        >
+          {label}
+          {href === "/quarantine" && !!status?.quarantined && (
+            <span className="ml-1.5 rounded bg-warn-soft px-1.5 py-0.5 text-xs font-medium text-warn">
+              {status.quarantined}
+            </span>
+          )}
+        </Link>
+      ))}
+    </nav>
   );
 }
 

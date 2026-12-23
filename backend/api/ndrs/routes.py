@@ -1,33 +1,16 @@
 """NDR endpoints. There is no login until Phase 6, so none of them return customer data."""
 
-from collections.abc import AsyncIterator
-from typing import Annotated, cast
+from typing import cast
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Request
 from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.ndrs.models import IngestionRun, NDREvent, QuarantinedNDR
 from api.ndrs.poller import Poller
 from api.ndrs.schemas import IngestionStatus, NDRList, NDROut, QuarantineOut, RunOut
-from core.db import Sessions
+from core.deps import Limit, Offset, Session, TenantId
 
 router = APIRouter(prefix="/ndrs", tags=["ndrs"])
-
-
-async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
-    async with cast(Sessions, request.app.state.sessions)() as session:
-        yield session
-
-
-def get_tenant_id(request: Request) -> str:
-    return cast(str, request.app.state.tenant_id)
-
-
-Session = Annotated[AsyncSession, Depends(get_session)]
-TenantId = Annotated[str, Depends(get_tenant_id)]
-Limit = Annotated[int, Query(ge=1, le=100)]
-Offset = Annotated[int, Query(ge=0)]
 
 
 @router.get("")

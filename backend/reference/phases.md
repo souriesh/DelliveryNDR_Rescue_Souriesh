@@ -8,8 +8,8 @@ Paths are relative to `backend/`. The TMS contract is in `../../docs/tms-api-not
 | 0. Confirm the TMS contract | Done |
 | 1. TMS client | Done |
 | 2. Ingestion | Done |
-| 3. Rules and TMS writes | Next |
-| 4. Conversations and AI | Not started |
+| 3. Rules and TMS writes | Done |
+| 4. Conversations and AI | Done |
 | 5. Evaluation | Not started |
 | 6. Operations API | Not started |
 | 7. Deploy and rehearse | Not started |
@@ -24,11 +24,11 @@ backend/
   core/                shared config and database setup
   integrations/        external services
     tms/               TMS client (done)
-    ai/                Sarvam and Gemini (Phase 4)
+    ai/                Sarvam client (done)
   api/                 one folder per API component
     ndrs/              ingestion, webhook
-    cases/             rescue rules and TMS writes (Phase 3)
-    conversations/     customer chat, address privacy (Phase 4)
+    cases/             rescue rules and TMS writes (done)
+    conversations/     customer chat, address privacy (done)
     operations/        login, takeover, metrics (Phase 6)
   migrations/          database schema changes (Alembic)
   tests/
@@ -37,7 +37,7 @@ backend/
 
 Each `api/` component holds its own files as needed: `routes.py` (endpoints), `service.py` (logic), `models.py` (tables), `schemas.py` (request and response shapes).
 
-The frontend is a separate Next.js app in `frontend/`. It covers what the backend supports so far (Phase 2) and grows with each phase. The backend only exposes JSON APIs for it.
+The frontend is a separate Next.js app in `frontend/`. It covers what the backend supports so far (Phases 2 to 4) and grows with each phase. The backend only exposes JSON APIs for it.
 
 ## Phase 0: Confirm the TMS contract (done)
 
@@ -51,7 +51,7 @@ The frontend is a separate Next.js app in `frontend/`. It covers what the backen
 - **Built:** `core/config.py`, `integrations/tms/{client,models,rate_limit,feed}.py`, `scripts/fetch_ndrs.py`, and their tests.
 - **Endpoints:** NDR feed, shipment, pincode, reattempt, address, payment-mode, RTO, opt-out.
 - **Behaviour:** 28 calls/minute, of which polling may use 20. Up to 5 attempts with the same idempotency key. Errors carry `outcome_unknown` when a write may have been applied. A `Retry-After` over 120s fails instead of retrying early.
-- **Writes:** the methods exist and are tested offline. No workflow uses them until Phase 3.
+- **Writes:** used only by `api/cases/writer.py`.
 - **Feed reader:** `feed.py` repeats scans and merges by NDR ID until a clean scan finds nothing new. An empty feed needs two clean scans, and a feed with rejected records never counts as settled. It returns partial results on failure and rejects records without a usable `ndr_id` or `awb`. It cannot prove that every open NDR was found.
 - **Not in this phase:** full record validation, saved quarantine, storage, continuous polling.
 
@@ -69,42 +69,58 @@ The frontend is a separate Next.js app in `frontend/`. It covers what the backen
 - **Known limits:**
   - Run one server process per API key.
   - An NDR that closes before any scan reads it is never stored.
-  - A stored NDR is not updated or marked closed when the TMS changes it. Phase 3 must check the shipment before acting.
+  - A stored NDR is not updated or marked closed when the TMS changes it. Phase 3 checks the shipment before acting.
 - **Out of scope:** customer contact.
 
-## Phase 3: Rules and TMS writes
+## Phase 3: Rules and TMS writes (done)
 
 - **Objective:** prove the riskiest part before adding AI.
-- **Build:** `api/cases/`.
-- **Endpoints:** shipment, pincode and all five writes.
-- **Depends on:** Phase 2.
-- **Data:** `rescue_cases`, `tms_operations`, `opt_outs`, `audit_events`.
+- **Built:** `api/cases/{rules,models,schemas,service,writer,routes}.py`, `core/deps.py`, migration `0002`, their tests, and the Cases screens in `frontend/`.
+- **TMS endpoints:** shipment, pincode and all five writes.
+- **Data:** `rescue_cases`, `tms_operations`, `opt_outs`, `audit_events`. A case is created when a choice or STOP is recorded, not at ingestion.
+- **How a write works:** `service.py` checks the rules and saves each operation with its idempotency key. `writer.py` reads the shipment, skips what is already in place, and sends the rest in order. A case is `resolved` only after the TMS confirms the booking or RTO.
 - **Rules the TMS does not enforce:**
-  - One reattempt per NDR, by database constraint. Later changes go to operations.
-  - No reattempt after RTO, and no slot that has already passed today.
-  - Landmark and RTO reason are required.
-  - An address fix or prepaid switch does not schedule a delivery, so ask for a slot and book it too.
-  - Write any confirmed resolution before calling opt-out, which blocks later writes.
-- **Edge cases:** timeout after a successful write, double clicks, shipment already closed, date expiring before confirmation, IST midnight.
-- **Accept when:** repeated and concurrent requests produce one booking, and a restart safely finishes pending writes.
-- **Out of scope:** free-text understanding.
+  - One reattempt or one RTO per NDR, by database constraint. A different choice later goes to operations.
+  - Nothing is written unless the shipment status is still `NDR`, so no booking after RTO or over someone else's booking.
+  - No slot that has already passed today, checked again just before sending.
+  - House number, landmark and RTO reason are required. RTO also needs `confirmed: true`.
+  - An address fix or prepaid switch does not schedule a delivery, so a slot is required and booked too.
+  - Only the latest NDR of a shipment can be acted on.
+- **STOP:** the phone number is suppressed in the same transaction. The TMS opt-out is sent after any saved writes, because it blocks later ones.
+- **Failures:** retried with the same key after 30 seconds, doubling to 15 minutes. A rejected write stops the rest and goes to operations. A wrong API key is retried, because it is not the customer's fault.
+- **API:** `GET /cases`, `/cases/slots`, `/cases/{ndr_id}`; `POST /cases/{ndr_id}/resolution` and `/cases/{ndr_id}/opt-out`.
+- **Assumptions to confirm:**
+  - Slot hours. The client gave none, so a slot counts as passed at 12:00, 16:00 and 20:00 IST (`rules.py`).
+  - City. Customers do not give one with a new address, so the current city is kept.
+- **Known limits:**
+  - No login until Phase 6, so the POST endpoints must not be public before then.
+  - Retries have no final limit. A booking stops when its slot passes; an RTO or opt-out keeps trying.
+  - The payment link is not stored with the case. The chat reads it from the shipment and stores it only in the message to the customer.
+- **Out of scope:** free-text understanding, contacting customers.
 
-## Phase 4: Conversations and AI
+## Phase 4: Conversations and AI (done)
 
 - **Objective:** a full chat in English, Hindi, Hinglish and Tamil.
-- **Build:** `api/conversations/` (chat API, address privacy, reminder timer), `integrations/ai/` (provider interface, Sarvam, Gemini).
-- **Endpoints:** Phase 3's, plus the AI providers.
-- **Depends on:** Phase 3 and at least one AI key.
-- **Data:** `messages`, `llm_calls` (tokens and cost, never content).
-- **Design:**
-  - AI returns a typed intent only. Python decides, and replies come from fixed templates.
-  - Addresses are parsed locally or collected by a three-field form. Possible addresses never reach the AI.
-  - STOP: suppress locally first, then call the TMS. Suppress by phone, not AWB.
-  - Abuse: close politely.
-  - Off-topic messages, changed-mind refusals and the opt-out confirmation: see open decisions.
-- **Edge cases:** AI outage, invalid output, code-mixing, STOP during a pending write, rapid messages.
-- **Accept when:** tests on outgoing AI requests find no phone or address, every path works, and only one reminder is sent.
-- **Out of scope:** WhatsApp, voice.
+- **Built:** `integrations/ai/sarvam.py`, `api/conversations/{privacy,flow,wording,agent,routes,models,schemas}.py`, migration `0003`, their tests, and the customer chat in `frontend/`, on each case page and at `/chat`.
+- **AI:** Sarvam `sarvam-105b`, reasoning off, strict JSON. It picks an intent, day, slot and language from fixed lists. It never writes a reply and never decides.
+- **Live check on 2026-12-24:** 39 of 39 hand-written messages understood across the four languages, about 0.2 seconds and ₹0.0065 per message. This is a small check, not the Phase 5 evaluation.
+- **Data:** `conversations`, `messages`, `llm_calls` (tokens and cost, never content).
+- **How it works:** the API saves each customer message, and `agent.py` answers it. `flow.py` decides, `wording.py` holds every sentence. The customer always says yes to a summary before anything is written, and is told "confirmed" only after the TMS confirms.
+- **Without the AI:** every step has buttons, so the chat works during an outage or without a key.
+- **Privacy:**
+  - Any message that may hold an address stays on our server and is read by `privacy.py`. Phone numbers, links and the customer's name are removed from the rest.
+  - An address with no number, no address word and no word from the stored address cannot be recognised, and would be sent. This is the remaining risk.
+  - The chat token travels in a header, and after the `#` in the link, so it is not in server logs.
+- **Contact:** every NDR whose attempt was in the last 6 hours gets a chat automatically. Older ones only from the console.
+- **STOP:** recognised by fixed rules before the AI. One confirmation, then silence for that phone number.
+- **No reply:** one reminder after 45 minutes, operations at 90 minutes. The customer is not told about the handover.
+- **Goes to operations:** asks for a person, abuse, three messages in a row not understood, a change after booking, address and online payment together, no reply.
+- **Known limits:**
+  - No SMS or WhatsApp, so the chat link is not sent to anyone. "Contacted" means the chat is ready.
+  - Operations cannot read or answer chats until Phase 6.
+  - `POST /conversations` hands out chat tokens without a login until Phase 6.
+  - Hindi, Hinglish and Tamil sentences need a check by a native speaker.
+- **Out of scope:** WhatsApp, voice, Gemini (only if Phase 5 shows Sarvam is not good enough).
 
 ## Phase 5: Evaluation
 
@@ -147,9 +163,17 @@ The frontend is a separate Next.js app in `frontend/`. It covers what the backen
 
 | Question | Current rule | Gold data or proposal | Needed by |
 |---|---|---|---|
-| Customer confirms "I don't want it anymore" | RTO only when they deny ordering | Gold: RTO | Phase 3 |
-| Customer goes off-topic | Conversation skill: close politely | Gold: steer back to the delivery | Phase 4 |
-| Confirming an opt-out | No messages after STOP | Gold: confirm once, then nothing | Phase 4 |
-| Customer changes a booked slot | Never double-book | Proposal: hand to operations | Phase 3 |
-| Reminder and handoff timing | One reminder, no timing given | Proposal: 45 and 90 minutes | Phase 4 |
-| Quiet hours | Not mentioned | Proposal: none | Phase 4 |
+| Slot hours | Not mentioned | Assumed to end at 12:00, 16:00 and 20:00 IST | Before go-live |
+
+Approved on 2026-12-23:
+
+- A customer who confirms "I don't want it anymore" is marked for RTO after one confirmation.
+- A change to a booked slot goes to operations.
+
+Approved on 2026-12-24:
+
+- Off-topic messages are steered back to the delivery.
+- STOP is confirmed once, then nothing more is sent.
+- One reminder after 45 minutes without a reply, then operations at 90 minutes.
+- No quiet hours.
+- Customers without a known language start in English, then get the language they reply in.

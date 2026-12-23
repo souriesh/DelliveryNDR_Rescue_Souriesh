@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Runs } from "@/app/ingestion/runs";
+import { Runs } from "@/app/(console)/ingestion/runs";
 import { Page } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Ingestion" };

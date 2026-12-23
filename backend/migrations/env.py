@@ -5,6 +5,8 @@ import asyncio
 from alembic import context
 from sqlalchemy import Connection
 
+import api.cases.models
+import api.conversations.models
 import api.ndrs.models  # noqa: F401 - registers the tables
 from core.config import Settings
 from core.db import Base, make_engine

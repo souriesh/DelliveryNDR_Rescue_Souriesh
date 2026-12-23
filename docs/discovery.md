@@ -1,9 +1,7 @@
-
-
 # M1 — Discovery Note
 
 **Project:** Dellivery NDR Rescue  
-**Status:** Initial discovery
+**Status:** Updated 24 December 2026 with findings from the TMS sandbox and the supplied data
 
 ## 1. Problem Discovery
 
@@ -65,7 +63,7 @@ Discussions with the client and TMS integration stakeholders revealed several im
 - Webhooks are available but can occasionally drop events, so periodic polling is also necessary.
 - The API has a limit of 30 requests per minute per key.
 - The TMS can return HTTP 500 errors and may respond slowly.
-- TMS write operations support an `Idempotency-Key` header to prevent duplicate operations when requests are retried.
+- TMS write operations support an `Idempotency-Key` header to prevent duplicate operations when requests are retried. Without it, the TMS does not deduplicate: last quarter a vendor's retry put the same shipment in a courier's run twice.
 - A pincode validation endpoint is available.
 - Rescheduling must not create duplicate courier runs.
 
@@ -76,6 +74,7 @@ Discussions with the client and TMS integration stakeholders revealed several im
 - Address corrections require a house number, landmark, and pincode.
 - Customers who do not respond should receive only one reminder before the case is handed to the operations team.
 - STOP requests must trigger the opt-out endpoint and prevent future messages.
+- Some customers are abusive. The NDR desk ends these conversations politely.
 
 **Business rules**
 - Reattempts can be scheduled from today through the next three days.
@@ -83,6 +82,37 @@ Discussions with the client and TMS integration stakeholders revealed several im
 - Available delivery slots are morning, afternoon, and evening.
 - The system must not promise refunds, discounts, or free delivery.
 - If a customer insists they never ordered the shipment, the case should be marked for RTO after the required clarification.
+
+**Findings from testing the TMS sandbox (23 and 24 December 2026)**
+
+| Finding | Consequence |
+|---|---|
+| About 10% of read requests returned HTTP 500 | Every call needs retries |
+| A second reattempt sent with a new key is accepted, even after an RTO | The TMS does not prevent double-booking, so our system must |
+| Repeating a request with the same key, even five times at once, creates one booking | A write is safe to retry only if its key is saved before sending |
+| An address correction or prepaid switch does not schedule a delivery | A delivery slot must be booked as well |
+| After an opt-out, the TMS refuses reattempts and RTOs | An agreed resolution must be written before the opt-out |
+| Pages shift as NDRs close, and the feed has no cursor or time filter | One scan can miss records, so scans must repeat |
+| A slot earlier the same day is accepted | Slot times must be checked before booking |
+| The pincode endpoint does not return a city | A corrected address keeps its current city unless the customer gives one |
+
+The full contract is in `docs/tms-api-notes.md`.
+
+**Findings from the supplied data**
+
+The 2,000 supplied NDR events are all COD:
+
+| Failure reason | NDRs | Share |
+|---|---:|---:|
+| Customer not reachable | 757 | 38% |
+| Address issue | 462 | 23% |
+| Future delivery requested | 270 | 14% |
+| Customer refused | 266 | 13% |
+| COD not ready | 245 | 12% |
+
+- 613 NDRs (31%) have no preferred language, and none are marked as Hinglish, although the NDR desk says half of customers in the north use it. The language must be detected from the reply.
+- 1,015 NDRs (51%) are already second attempts.
+- In the 300 sample conversations, the most common outcomes are a reattempt (97), an address correction (55), and a switch to prepaid (31). In 11 of the 55 address corrections, the first pincode given is invalid.
 
 **Privacy**
 - Customer phone numbers and addresses must not be exposed to third-party AI providers or their logs.
@@ -99,6 +129,8 @@ Discussions with the client and TMS integration stakeholders revealed several im
 | AI misunderstanding | Incorrect interpretation could lead to an unsuitable resolution. |
 | Privacy violations | Customer information could be exposed through external AI services or logs. |
 | Missed opt-outs | Messaging customers after STOP would violate the client's requirement. |
+| AI provider data retention | The chosen AI provider, Sarvam, keeps data indefinitely by default. "No retention" must be selected in its settings. |
+| Access without login | Until the operations login exists, the system must not be placed on a public address. |
 
 ## 7. Scope Boundaries Discovered
 
@@ -108,22 +140,45 @@ The initial solution is expected to focus on NDR ingestion, customer outreach, r
 
 It is not intended to replace the TMS, courier infrastructure, or the existing operations team. Human takeover remains necessary for cases that cannot be safely resolved automatically.
 
-## 8. Open Questions
+## 8. Questions and Decisions
 
-The following details still need confirmation or investigation:
+**Answered since the initial discovery**
 
-- Which customer communication channel will be used for the initial implementation?
-- What are the exact authentication and request/response contracts for the TMS APIs?
-- How does the TMS expose the status of a previously submitted operation when a request times out?
-- What should happen when an NDR is already delivered, returned, or otherwise no longer eligible for rescue?
-- What are the expected service-level and availability requirements for the customer communication channel?
-- How will the operations team authenticate and access the conversation dashboard?
+| Question | Answer |
+|---|---|
+| Which customer channel will be used first? | Web chat. The pilot has no SMS or WhatsApp yet, so the chat link is not sent to customers automatically. |
+| What are the TMS authentication and API contracts? | Confirmed against the sandbox and recorded in `docs/tms-api-notes.md`. |
+| How is the result of a timed-out write determined? | Read the shipment again, then retry with the same key if the change is not there. |
+| What if an NDR is already delivered, returned or otherwise closed? | Nothing is written, and the case goes to operations. |
+
+**Working decisions for the pilot**
+
+These were made by the project team and should be confirmed with the client.
+
+- A customer who no longer wants the order is marked for RTO after one confirmation.
+- A change to a booked slot goes to operations, to avoid double-booking.
+- A customer who does not reply gets one reminder after 45 minutes. The case goes to operations at 90 minutes.
+- STOP is confirmed once, then nothing more is sent.
+- Off-topic messages are steered back to the delivery.
+- There are no quiet hours.
+- Customers without a known language are first contacted in English, then answered in the language they use.
+
+**Still open**
+
+- When does each delivery slot end? The system assumes 12:00, 16:00 and 20:00 IST.
+- Which channel will deliver the chat link to customers in production?
+- Does the TMS report whether a prepaid link was paid, or whether a reattempt was delivered? No such signal has been found. Without it, the reattempt success and RTO rate targets cannot be measured from the TMS alone.
+- What are the format and signature of webhook events?
+- What are the service-level and availability requirements for the customer channel?
+- How will the operations team sign in, and how long may customer messages be kept?
 
 ## 9. Discovery Conclusion
 
 The discovery phase indicates that Dellivery's NDR problem is not simply a customer communication problem. It is also a workflow coordination and system reliability problem.
 
 A successful solution must reach customers quickly, understand their delivery issues, apply the client's business rules, and reliably communicate the resolution back to the TMS.
+
+Testing the TMS confirmed this. It accepts double bookings and bookings after an RTO, so these safeguards must be built into the rescue system itself.
 
 Automation should reduce manual workload without removing operational oversight or compromising customer privacy.
 

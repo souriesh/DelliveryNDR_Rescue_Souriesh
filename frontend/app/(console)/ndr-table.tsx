@@ -6,17 +6,10 @@ import { useStatus } from "@/components/status";
 import { DateTime, RelativeTime } from "@/components/time";
 import { Empty, Table, Tag } from "@/components/ui";
 import type { NdrList } from "@/lib/api";
+import { REASONS } from "@/lib/labels";
 import { useApi } from "@/lib/use-api";
 
 const PAGE_SIZE = 50;
-
-const REASONS: Record<string, string> = {
-  CUSTOMER_NOT_REACHABLE: "Customer not reachable",
-  ADDRESS_ISSUE: "Address issue",
-  FUTURE_DELIVERY_REQUESTED: "Asked for later delivery",
-  CUSTOMER_REFUSED: "Customer refused",
-  COD_NOT_READY: "Cash not ready",
-};
 
 const LANGUAGES: Record<string, string> = { en: "English", hi: "Hindi", hinglish: "Hinglish", ta: "Tamil" };
 
@@ -63,7 +56,11 @@ export function NdrTable() {
                 <RelativeTime value={ndr.attempted_at} />
               </div>
             </td>
-            <td className="font-mono">{ndr.ndr_id}</td>
+            <td className="font-mono">
+              <Link href={`/cases/${ndr.ndr_id}`} className="text-accent-strong underline underline-offset-2">
+                {ndr.ndr_id}
+              </Link>
+            </td>
             <td className="font-mono">{ndr.awb}</td>
             <td className="whitespace-nowrap">{ndr.brand}</td>
             <td className="whitespace-nowrap">

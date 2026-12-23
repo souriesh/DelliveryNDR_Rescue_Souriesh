@@ -67,6 +67,7 @@ We must enforce these ourselves:
 - A replay returns the original response with header `idempotent-replay: true`, and nothing is applied twice.
 - Same key, different body: 200 with the **original** result. The new body is silently ignored.
 - Same key, **different shipment**: 200 with the first shipment's result, and nothing is written to the second. Use one unique key per operation and check that the response `awb` matches.
+- Five simultaneous requests with the same key made one booking; four came back as replays.
 - A 422 does not consume the key.
 
 ## Pincode: `GET /v1/pincodes/{pincode}`

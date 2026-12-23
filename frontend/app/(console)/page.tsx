@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { NdrTable } from "@/app/ndr-table";
+import { NdrTable } from "@/app/(console)/ndr-table";
 import { Empty, Page } from "@/components/ui";
 
 export default function NdrsPage() {

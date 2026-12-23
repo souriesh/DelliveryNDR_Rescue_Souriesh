@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     tms_api_key: SecretStr
     tms_tenant_id: str  # labels stored NDRs, so data from two tenants never mixes
     database_url: SecretStr  # contains the database password
+    sarvam_api_key: SecretStr | None = None  # without it the chat works through its buttons only
 
     @classmethod
     def load(cls) -> Self:
@@ -59,9 +60,16 @@ class Settings(BaseSettings):
             raise ValueError("must start with postgresql+asyncpg://")
         return value
 
-    @field_validator("tms_api_key")
+    @field_validator("sarvam_api_key", mode="before")
     @classmethod
-    def _check_api_key(cls, value: SecretStr) -> SecretStr:
+    def _blank_is_none(cls, value: object) -> object:
+        return None if value == "" else value
+
+    @field_validator("tms_api_key", "sarvam_api_key")
+    @classmethod
+    def _check_api_key(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None:
+            return None
         key = value.get_secret_value()
         if not key:
             raise ValueError("must not be blank")

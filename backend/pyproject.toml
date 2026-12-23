@@ -26,6 +26,10 @@ testpaths = ["tests"]
 [tool.ruff]
 line-length = 110
 
+[tool.ruff.lint.per-file-ignores]
+"api/conversations/wording.py" = ["E501"] # sentences stay on one line
+"api/conversations/privacy.py" = ["E501"]
+
 [tool.mypy]
 strict = true
 explicit_package_bases = true

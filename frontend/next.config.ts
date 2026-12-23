@@ -7,6 +7,9 @@ const nextConfig: NextConfig = {
   rewrites: () => [
     { source: "/api/health", destination: `${backend}/health` },
     { source: "/api/ndrs/:path*", destination: `${backend}/ndrs/:path*` },
+    { source: "/api/cases/:path*", destination: `${backend}/cases/:path*` },
+    { source: "/api/conversations", destination: `${backend}/conversations` },
+    { source: "/api/chat/:path*", destination: `${backend}/chat/:path*` },
   ],
   experimental: {
     agentFeedback: true,

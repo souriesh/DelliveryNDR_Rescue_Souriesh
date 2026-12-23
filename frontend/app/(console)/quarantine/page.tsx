@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { QuarantineTable } from "@/app/quarantine/quarantine-table";
+import { QuarantineTable } from "@/app/(console)/quarantine/quarantine-table";
 import { Page } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Quarantine" };

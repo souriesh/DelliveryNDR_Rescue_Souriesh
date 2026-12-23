@@ -8,10 +8,15 @@ from collections.abc import AsyncIterator
 from fastapi import FastAPI, Request, Response
 from sqlalchemy import text
 
+from api.cases.routes import router as cases_router
+from api.cases.writer import Writer
+from api.conversations.agent import Agent
+from api.conversations.routes import router as conversations_router
 from api.ndrs.poller import Poller
 from api.ndrs.routes import router as ndrs_router
 from core.config import Settings
 from core.db import make_engine, make_sessions
+from integrations.ai.sarvam import SarvamClient
 from integrations.tms.client import TMSClient
 
 
@@ -23,19 +28,35 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     async with TMSClient(settings.tms_base_url, settings.tms_api_key) as tms:
         app.state.sessions = make_sessions(engine)
         app.state.tenant_id = settings.tms_tenant_id
+        app.state.tms = tms
         app.state.poller = Poller(tms, app.state.sessions, settings.tms_tenant_id)
-        polling = asyncio.create_task(app.state.poller.run_forever())
+        app.state.writer = Writer(tms, app.state.sessions, settings.tms_tenant_id)
+        ai = SarvamClient(settings.sarvam_api_key) if settings.sarvam_api_key else None
+        if ai is None:
+            logging.getLogger(__name__).warning(
+                "SARVAM_API_KEY is not set: the chat only understands buttons"
+            )
+        app.state.agent = Agent(tms, app.state.sessions, settings.tms_tenant_id, app.state.writer, ai)
+        tasks = [
+            asyncio.create_task(app.state.poller.run_forever()),
+            asyncio.create_task(app.state.writer.run_forever()),
+            asyncio.create_task(app.state.agent.run_forever()),
+        ]
         try:
             yield
         finally:
-            polling.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await polling
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            if ai:
+                await ai.aclose()
             await engine.dispose()
 
 
 app = FastAPI(title="Dellivery NDR Rescue", lifespan=lifespan)
 app.include_router(ndrs_router)
+app.include_router(cases_router)
+app.include_router(conversations_router)
 
 
 @app.get("/health")

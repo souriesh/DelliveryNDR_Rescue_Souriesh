@@ -15,6 +15,8 @@ from sqlalchemy import make_url, text
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
+import api.cases.models
+import api.conversations.models
 import api.ndrs.models  # noqa: F401 - registers the tables
 from core.config import Settings
 from core.db import Base, Sessions, make_engine, make_sessions

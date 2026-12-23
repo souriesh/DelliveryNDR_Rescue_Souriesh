@@ -24,8 +24,8 @@ Use a small typed HTTP client (httpx is the current direction). Centralize base 
 ## Retry policy
 Retry only transient failures with bounded attempts and exponential backoff plus jitter. Respect `Retry-After` in full: if the wait is longer than we allow, fail instead of retrying early. Do not blindly retry permanent 4xx errors. Treat 401/403 as auth/authorization failures. A write timeout does not prove the TMS did not apply the operation.
 
-## Idempotent writes — later phase
-The client's write methods exist but no workflow uses them yet. The steps below apply when Phase 3 connects them.
+## Idempotent writes
+`backend/api/cases/writer.py` follows these steps. Send every shipment write through it.
 
 1. Persist the intended logical operation and its idempotency key before sending.
 2. Send the request with that key.

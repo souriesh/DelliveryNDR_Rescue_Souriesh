@@ -21,14 +21,14 @@ For relative dates, the model may extract a phrase such as `tomorrow` or `day_af
 - Address correction after collecting house number, landmark, and pincode and validating the pincode through TMS.
 - COD-to-prepaid using a TMS-generated payment link.
 - RTO when the customer confirms they did not order after one clarification.
-- Polite close for abusive or irrelevant conversations.
+- Polite close for abusive conversations. Steer off-topic messages back to the delivery.
 - Human handoff when a case cannot be safely resolved.
 
 ## Hard rules
 - Never promise refunds, discounts, or free delivery.
 - Never claim a reattempt is booked before TMS confirms it.
 - One reminder maximum for no response, then hand off.
-- STOP invokes opt-out and suppresses all future messages.
+- STOP invokes opt-out. It is confirmed once, then all future messages are suppressed.
 - Human takeover must be available.
 - Never send customer phone numbers or addresses to third-party AI providers.
 - Redact/minimize PII in logs.

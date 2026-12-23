@@ -26,16 +26,16 @@ Polls the TMS NDR feed, accepts webhook events if configured, validates and norm
 Centralizes authentication, HTTP requests, pagination, rate limiting, retry/backoff, response parsing, and safe logging. Endpoint paths and schemas must come from vendor documentation.
 
 ### Database
-PostgreSQL stores ingestion state and workflow state. Use migrations and database constraints. Initial entities may include NDR events, ingestion runs, and quarantined events. Add conversations, rescue cases, TMS operations, opt-outs, and audit events only in later phases.
+PostgreSQL stores ingestion state and workflow state. Use migrations and database constraints. It holds NDR events, ingestion runs, quarantined events, rescue cases, TMS operations, opt-outs and audit events. It also holds conversations, messages and the cost of each AI call.
 
-### Rescue workflow — later phase
-Consumes eligible persisted NDR events and coordinates customer contact and resolution. Do not implement during the initial ingestion phase.
+### Rescue workflow
+`api/cases/service.py` checks a customer's choice against the business rules and records it as a case. `api/conversations/` contacts the customer.
 
-### Conversation intelligence — later phase
-A provider abstraction may support Sarvam and Gemini adapters. AI interprets language and extracts intent; deterministic Python code enforces dates, slots, eligibility, and business rules.
+### Conversation intelligence
+`integrations/ai/sarvam.py` classifies one message at a time into fixed choices. `api/conversations/flow.py` decides what happens, and `wording.py` holds every reply. Messages that may hold an address never leave the server.
 
-### TMS writeback — later phase
-The client's write methods exist and are tested offline, but no workflow uses them yet.
+### TMS writeback
+`api/cases/writer.py` is the only code that writes to shipments. It reads the shipment before each round, so it can safely run again after a timeout or restart.
 
 Persist the logical operation and idempotency key before sending a write. Retries of the same operation reuse the same key.
 
