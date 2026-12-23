@@ -1,0 +1,33 @@
+[project]
+name = "ndr-rescue"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.20.1",
+    "asyncpg>=0.32.0",
+    "fastapi>=0.168.4",
+    "httpx",
+    "pydantic",
+    "pydantic-settings",
+    "sqlalchemy[asyncio]>=2.1.10",
+    "uvicorn>=0.58.0",
+]
+
+[dependency-groups]
+dev = ["mypy", "pytest", "ruff"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 110
+
+[tool.mypy]
+strict = true
+explicit_package_bases = true
+plugins = ["pydantic.mypy"]
+files = ["api", "core", "integrations", "scripts", "main.py"]

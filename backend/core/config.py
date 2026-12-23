@@ -1,0 +1,71 @@
+from typing import Self
+from urllib.parse import urlsplit
+
+from pydantic import SecretStr, ValidationError, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class ConfigError(Exception):
+    """Configuration is missing or invalid. Names the settings, never their values."""
+
+
+class Settings(BaseSettings):
+    """Read from environment variables, falling back to .env. Create it with load()."""
+
+    # hide_input_in_errors: pydantic otherwise prints the values it was given,
+    # including the API key when a different setting is the one missing.
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
+
+    tms_base_url: str
+    tms_api_key: SecretStr
+    tms_tenant_id: str  # labels stored NDRs, so data from two tenants never mixes
+    database_url: SecretStr  # contains the database password
+
+    @classmethod
+    def load(cls) -> Self:
+        try:
+            return cls()
+        except ValidationError as exc:
+            problems = [
+                f"{'.'.join(map(str, e['loc'])).upper()}: {e['msg']}" for e in exc.errors(include_input=False)
+            ]
+        # Raised outside the except block so the original error, which still
+        # holds the input values, is not attached to this one.
+        raise ConfigError("Invalid configuration. " + "; ".join(problems))
+
+    @field_validator("tms_base_url")
+    @classmethod
+    def _check_base_url(cls, value: str) -> str:
+        try:
+            url = urlsplit(value)
+        except ValueError:
+            url = urlsplit("")
+        local = url.scheme == "http" and url.hostname in ("localhost", "127.0.0.1")
+        if not url.hostname or not (url.scheme == "https" or local):
+            raise ValueError("must be an https URL")
+        return value
+
+    @field_validator("tms_tenant_id")
+    @classmethod
+    def _check_tenant_id(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("must not be blank")
+        return value
+
+    @field_validator("database_url")
+    @classmethod
+    def _check_database_url(cls, value: SecretStr) -> SecretStr:
+        if not value.get_secret_value().startswith("postgresql+asyncpg://"):
+            raise ValueError("must start with postgresql+asyncpg://")
+        return value
+
+    @field_validator("tms_api_key")
+    @classmethod
+    def _check_api_key(cls, value: SecretStr) -> SecretStr:
+        key = value.get_secret_value()
+        if not key:
+            raise ValueError("must not be blank")
+        # Such a key cannot go in a header, and HTTP libraries quote bad headers in errors.
+        if not all("!" <= char <= "~" for char in key):
+            raise ValueError("must not contain spaces, line breaks or special characters")
+        return value

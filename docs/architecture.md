@@ -1,0 +1,67 @@
+# Architecture — Dellivery NDR Rescue
+
+## Purpose
+This document records the intended high-level architecture. It is deliberately lightweight for a solo, time-boxed build. Update it when implementation decisions are confirmed.
+
+## Technology direction
+- Backend: Python + FastAPI
+- Validation: Pydantic
+- HTTP client: httpx
+- Persistence: PostgreSQL
+- ORM/migrations: SQLAlchemy + Alembic
+- Tests: pytest
+- Layout: `backend/` holds all server code, organised by component (see `backend/reference/phases.md`); `frontend/` is a separate Next.js app that uses the backend's JSON API through its own `/api` rewrite
+- Customer channel for the pilot: web chat
+- Backend runtime: one process, one replica, so all TMS calls share one rate limiter
+- Deployment: containerized application, then cloud deployment
+
+Do not add Redis, Kafka, Kubernetes, microservices, or a large agent framework unless a demonstrated requirement justifies the complexity.
+
+## Logical components
+
+### NDR ingestion
+Polls the TMS NDR feed, accepts webhook events if configured, validates and normalizes records, deduplicates by NDR ID, persists valid events, quarantines invalid ones, and records each scan. The TMS offers only page numbers, so completeness comes from repeated scans and deduplication, not checkpoints.
+
+### TMS client
+Centralizes authentication, HTTP requests, pagination, rate limiting, retry/backoff, response parsing, and safe logging. Endpoint paths and schemas must come from vendor documentation.
+
+### Database
+PostgreSQL stores ingestion state and workflow state. Use migrations and database constraints. Initial entities may include NDR events, ingestion runs, and quarantined events. Add conversations, rescue cases, TMS operations, opt-outs, and audit events only in later phases.
+
+### Rescue workflow — later phase
+Consumes eligible persisted NDR events and coordinates customer contact and resolution. Do not implement during the initial ingestion phase.
+
+### Conversation intelligence — later phase
+A provider abstraction may support Sarvam and Gemini adapters. AI interprets language and extracts intent; deterministic Python code enforces dates, slots, eligibility, and business rules.
+
+### TMS writeback — later phase
+The client's write methods exist and are tested offline, but no workflow uses them yet.
+
+Persist the logical operation and idempotency key before sending a write. Retries of the same operation reuse the same key.
+
+### Operations console — later phase
+Authorized staff can view conversations, inspect case status, and take over. Preserve an audit trail of automated and human actions.
+
+## Ingestion flow
+1. Poll the documented NDR feed and retrieve pages using the documented pagination contract.
+2. Persist run metadata. An interrupted scan restarts from page 1, because pages shift as NDRs close; deduplication makes this safe.
+3. Validate each record structurally.
+4. Apply business/data-quality checks.
+5. Quarantine unusable records with a reason; do not discard an entire page because one record is invalid.
+6. Insert valid records with a database uniqueness constraint on NDR identity.
+7. Same NDR ID means the same incident; a different NDR ID for the same AWB may be a new incident.
+8. Mark accepted records ready for the next phase only after persistence succeeds.
+
+## Reliability principles
+- Expect at-least-once event delivery because polling and webhooks may overlap.
+- Database uniqueness makes ingestion idempotent.
+- NDR event deduplication is separate from TMS write idempotency.
+- Do not mark a scan complete until every record is persisted or quarantined.
+- Retry transient failures with bounded backoff.
+- Apply the 30 requests/minute/key TMS rate limit.
+
+## Privacy and security
+Keep customer PII out of third-party AI prompts and logs. Avoid raw-payload logging. Store only data required for the workflow. Restrict access to customer data and enforce STOP suppression before outbound communication.
+
+## Open decisions
+The TMS contract is recorded in `docs/tms-api-notes.md`. Webhook payload and signature, AI provider, hosting, and retention policy must be confirmed.

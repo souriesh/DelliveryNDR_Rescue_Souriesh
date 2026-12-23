@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+  --background: light-dark(#ffffff, #0d1117);
+  --surface: light-dark(#ffffff, #141a22);
+  --foreground: light-dark(#14181f, #e8ebef);
+  --muted: light-dark(#5a6472, #98a3b1);
+  --line: light-dark(#dde1e7, #2a323d);
+  --band: light-dark(#16233b, #101a2c);
+  --accent: #2563d9;
+  --accent-strong: light-dark(#1a4fb8, #6ea0ff);
+  --accent-soft: light-dark(#e6eefc, #1a2b4d);
+  --good: light-dark(#17693a, #6fd195);
+  --good-soft: light-dark(#e3f4e9, #14301f);
+  --warn: light-dark(#8f5200, #f0b45b);
+  --warn-soft: light-dark(#fdf0d9, #38290f);
+  --bad: light-dark(#b3261e, #ff938a);
+  --bad-soft: light-dark(#fdeceb, #3a1816);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-band: var(--band);
+  --color-band-ink: #ffffff;
+  --color-band-muted: #b4c0d4;
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-soft: var(--accent-soft);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+}
+
+button:not(:disabled) {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+header :focus-visible {
+  outline-color: #ffffff;
+}

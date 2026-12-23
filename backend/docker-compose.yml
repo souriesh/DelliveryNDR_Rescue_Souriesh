@@ -1,0 +1,21 @@
+# Local development database. Reads POSTGRES_PASSWORD from .env.
+name: ndr-rescue
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ndr
+      POSTGRES_DB: ndr_rescue
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:5433:5432" # this computer only
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ndr -d ndr_rescue"]
+      interval: 2s
+      retries: 30
+
+volumes:
+  db-data:
