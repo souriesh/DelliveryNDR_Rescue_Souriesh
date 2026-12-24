@@ -1,7 +1,4 @@
-"""Rescue cases. There is no login until Phase 6, so none of these return customer data.
-
-The two POST endpoints write to the TMS. Do not expose them publicly before there is a login.
-"""
+"""Rescue cases, for the console. The two POST endpoints write to the TMS."""
 
 from datetime import UTC, date, datetime
 from typing import Any, cast
@@ -15,8 +12,9 @@ from api.cases.models import AuditEvent, RescueCase, TMSOperation
 from api.cases.rules import available_slots
 from api.cases.schemas import AuditOut, CaseList, CaseOut, CaseSummary, OperationOut, ResolutionBody, SlotsOut
 from api.cases.writer import Writer
+from api.conversations.control import operator_may_resolve
 from api.ndrs.models import NDREvent
-from core.deps import Limit, Offset, Session, TenantId, get_sessions
+from core.deps import Limit, Offset, OperatorName, Session, TenantId, get_sessions
 from integrations.tms.client import TMSError
 
 router = APIRouter(prefix="/cases", tags=["cases"])
@@ -53,16 +51,28 @@ async def get_case(ndr_id: str, session: Session, tenant_id: TenantId) -> CaseOu
 
 @router.post("/{ndr_id}/resolution", status_code=202)
 async def choose_resolution(
-    ndr_id: str, body: ResolutionBody, request: Request, session: Session, tenant_id: TenantId
+    ndr_id: str,
+    body: ResolutionBody,
+    operator: OperatorName,
+    request: Request,
+    session: Session,
+    tenant_id: TenantId,
 ) -> CaseOut:
     """Save the customer's choice and start writing it to the TMS.
 
     It is only certain once the case says `resolved`. A different choice after the first one
-    is not applied: the case goes to operations.
+    is not applied: the case goes to operations. If there is a chat, take it over first.
     """
     try:
         await service.choose_resolution(
-            get_sessions(request), request.app.state.tms, tenant_id, ndr_id, body, actor="console"
+            get_sessions(request),
+            request.app.state.tms,
+            tenant_id,
+            ndr_id,
+            body,
+            actor="operator",
+            operator=operator or None,
+            guard=operator_may_resolve(tenant_id, ndr_id, operator),
         )
     except service.UnknownNDR:
         raise HTTPException(404, "unknown_ndr") from None
@@ -75,10 +85,14 @@ async def choose_resolution(
 
 
 @router.post("/{ndr_id}/opt-out", status_code=202)
-async def opt_out(ndr_id: str, request: Request, session: Session, tenant_id: TenantId) -> CaseOut:
+async def opt_out(
+    ndr_id: str, operator: OperatorName, request: Request, session: Session, tenant_id: TenantId
+) -> CaseOut:
     """STOP. The phone number is suppressed before this returns; the TMS is told right after."""
     try:
-        await service.opt_out(get_sessions(request), tenant_id, ndr_id, actor="console")
+        await service.opt_out(
+            get_sessions(request), tenant_id, ndr_id, actor="operator", operator=operator or None
+        )
     except service.UnknownNDR:
         raise HTTPException(404, "unknown_ndr") from None
     cast(Writer, request.app.state.writer).nudge()

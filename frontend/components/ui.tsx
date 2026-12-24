@@ -1,8 +1,8 @@
 export function Page({ title, lead, children }: { title: string; lead: string; children: React.ReactNode }) {
   return (
-    <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6">
-      <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
-      <p className="mt-2 max-w-2xl text-muted">{lead}</p>
+    <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-8 lg:py-8">
+      <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+      <p className="mt-1.5 max-w-2xl text-sm text-muted">{lead}</p>
       {children}
     </main>
   );
@@ -50,11 +50,19 @@ export function Empty({ title, children }: { title: string; children?: React.Rea
   );
 }
 
+export const BUTTON =
+  "rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50";
+export const QUIET_BUTTON =
+  "rounded-md border border-line bg-surface px-4 py-2 text-sm font-medium hover:border-accent disabled:cursor-not-allowed disabled:opacity-50";
+export const FIELD = "w-full rounded-md border border-line bg-surface px-3 py-2 text-sm";
+
 const TONES = {
   good: "bg-good-soft text-good",
   warn: "bg-warn-soft text-warn",
   bad: "bg-bad-soft text-bad",
   busy: "bg-accent-soft text-accent-strong",
+  human: "bg-human-soft text-human",
+  plain: "bg-line/60 text-muted",
 };
 
 export function Tag({ tone, children }: { tone: keyof typeof TONES; children: React.ReactNode }) {

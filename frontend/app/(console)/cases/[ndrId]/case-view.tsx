@@ -9,7 +9,7 @@ import { CaseStatus } from "@/app/(console)/cases/case-status";
 import { DateTime } from "@/components/time";
 import { Empty, Tag } from "@/components/ui";
 import type { RescueCase } from "@/lib/api";
-import { day, explain, OPERATIONS, REASONS, RESOLUTIONS } from "@/lib/labels";
+import { day, describe, explain, OPERATIONS, REASONS, RESOLUTIONS } from "@/lib/labels";
 import { useApi } from "@/lib/use-api";
 
 const TONES = { pending: "busy", succeeded: "good", failed: "bad", cancelled: "warn" } as const;
@@ -112,23 +112,4 @@ export function CaseView() {
       </div>
     </div>
   );
-}
-
-function describe({ event, detail }: RescueCase["history"][number]): string {
-  const operation = OPERATIONS[detail.operation] ?? detail.operation;
-  switch (event) {
-    case "resolution_chosen":
-      return `Choice recorded: ${RESOLUTIONS[detail.type] ?? detail.type}`;
-    case "change_requested":
-      return `Asked for a change: ${RESOLUTIONS[detail.type] ?? detail.type}`;
-    case "opt_out_requested":
-      return "Customer said STOP";
-    case "tms_confirmed":
-      return `TMS confirmed: ${operation}${detail.how === "already_in_tms" ? " (was already in place)" : ""}`;
-    case "tms_write_failed":
-      return `TMS write failed: ${operation} (${detail.code})`;
-    case "handed_to_operations":
-      return "Handed to operations";
-  }
-  return event;
 }

@@ -6,6 +6,7 @@ const nextConfig: NextConfig = {
   // The browser only talks to this app, which passes /api calls on to the backend.
   rewrites: () => [
     { source: "/api/health", destination: `${backend}/health` },
+    { source: "/api/operations/:path*", destination: `${backend}/operations/:path*` },
     { source: "/api/ndrs/:path*", destination: `${backend}/ndrs/:path*` },
     { source: "/api/cases/:path*", destination: `${backend}/cases/:path*` },
     { source: "/api/conversations", destination: `${backend}/conversations` },

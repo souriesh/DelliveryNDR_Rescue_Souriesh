@@ -130,7 +130,8 @@ The 2,000 supplied NDR events are all COD:
 | Privacy violations | Customer information could be exposed through external AI services or logs. |
 | Missed opt-outs | Messaging customers after STOP would violate the client's requirement. |
 | AI provider data retention | The chosen AI provider, Sarvam, keeps data indefinitely by default. "No retention" must be selected in its settings. |
-| Access without login | Until the operations login exists, the system must not be placed on a public address. |
+| Access without login | The console shows customer data and can change shipments, so it must not be placed on a public address without access protection. |
+| Unknown delivery result | The TMS has not shown a status for a delivered parcel. Rescues, reattempt success and money saved stay "not known yet" until the TMS team names it. |
 
 ## 7. Scope Boundaries Discovered
 
@@ -167,10 +168,12 @@ These were made by the project team and should be confirmed with the client.
 
 - When does each delivery slot end? The system assumes 12:00, 16:00 and 20:00 IST.
 - Which channel will deliver the chat link to customers in production?
-- Does the TMS report whether a prepaid link was paid, or whether a reattempt was delivered? No such signal has been found. Without it, the reattempt success and RTO rate targets cannot be measured from the TMS alone.
+- Does the TMS report whether a prepaid link was paid, or whether a reattempt was delivered? No such signal has been found. Without it, rescues, reattempt success and the RTO rate cannot be measured from the TMS alone.
 - What are the format and signature of webhook events?
 - What are the service-level and availability requirements for the customer channel?
-- How will the operations team sign in, and how long may customer messages be kept?
+- What does one chat handled by an operator cost? The cost per rescue is incomplete without it.
+- Should the console have a login? The brief does not ask for one and the pilot has none.
+- How long may customer messages be kept?
 
 ## 9. Discovery Conclusion
 

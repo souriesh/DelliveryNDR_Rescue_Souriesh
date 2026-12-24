@@ -54,7 +54,7 @@ class NDRIn(BaseModel):
     items: list[ItemIn]
 
 
-# API responses. None of these contain customer data, because there is no login yet.
+# API responses. None of these contain customer data: api/operations has the endpoints that do.
 
 
 class Response(BaseModel):

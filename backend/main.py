@@ -5,7 +5,7 @@ import contextlib
 import logging
 from collections.abc import AsyncIterator
 
-from fastapi import FastAPI, Request, Response
+from fastapi import Depends, FastAPI, Request, Response
 from sqlalchemy import text
 
 from api.cases.routes import router as cases_router
@@ -14,8 +14,11 @@ from api.conversations.agent import Agent
 from api.conversations.routes import router as conversations_router
 from api.ndrs.poller import Poller
 from api.ndrs.routes import router as ndrs_router
+from api.operations.outcomes import OutcomeTracker
+from api.operations.routes import router as operations_router
 from core.config import Settings
 from core.db import make_engine, make_sessions
+from core.deps import same_origin
 from integrations.ai.sarvam import SarvamClient
 from integrations.tms.client import TMSClient
 
@@ -29,6 +32,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.sessions = make_sessions(engine)
         app.state.tenant_id = settings.tms_tenant_id
         app.state.tms = tms
+        app.state.delivered_statuses = settings.delivered_statuses
+        app.state.human_cost_per_chat = settings.human_cost_per_chat_inr
         app.state.poller = Poller(tms, app.state.sessions, settings.tms_tenant_id)
         app.state.writer = Writer(tms, app.state.sessions, settings.tms_tenant_id)
         ai = SarvamClient(settings.sarvam_api_key) if settings.sarvam_api_key else None
@@ -37,7 +42,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 "SARVAM_API_KEY is not set: the chat only understands buttons"
             )
         app.state.agent = Agent(tms, app.state.sessions, settings.tms_tenant_id, app.state.writer, ai)
+        tracker = OutcomeTracker(tms, app.state.sessions, settings.tms_tenant_id, settings.delivered_statuses)
         tasks = [
+            asyncio.create_task(tracker.run_forever()),
             asyncio.create_task(app.state.poller.run_forever()),
             asyncio.create_task(app.state.writer.run_forever()),
             asyncio.create_task(app.state.agent.run_forever()),
@@ -53,10 +60,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             await engine.dispose()
 
 
-app = FastAPI(title="Dellivery NDR Rescue", lifespan=lifespan)
+app = FastAPI(title="Dellivery NDR Rescue", lifespan=lifespan, dependencies=[Depends(same_origin)])
 app.include_router(ndrs_router)
 app.include_router(cases_router)
 app.include_router(conversations_router)
+app.include_router(operations_router)
 
 
 @app.get("/health")

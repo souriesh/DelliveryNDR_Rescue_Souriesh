@@ -105,8 +105,9 @@ class TMSClient:
         params = {"status": status, "page": page, "per_page": per_page}
         return await self._request("GET", "/v1/ndr", NDRPage, params=params, background=True)
 
-    async def get_shipment(self, awb: str) -> Shipment:
-        shipment = await self._request("GET", f"/v1/shipments/{quote(awb, safe='')}", Shipment)
+    async def get_shipment(self, awb: str, *, background: bool = False) -> Shipment:
+        path = f"/v1/shipments/{quote(awb, safe='')}"
+        shipment = await self._request("GET", path, Shipment, background=background)
         self._check_awb(shipment, awb, is_write=False)
         return shipment
 

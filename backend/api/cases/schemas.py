@@ -59,7 +59,7 @@ Resolution = Reschedule | CorrectAddress | PayOnline | ReturnToOrigin
 ResolutionBody = Annotated[Resolution, Field(discriminator="type")]
 
 
-# Responses. None of these contain customer data, because there is no login yet.
+# Responses. None of these contain customer data: api/operations has the endpoints that do.
 
 
 class Response(BaseModel):

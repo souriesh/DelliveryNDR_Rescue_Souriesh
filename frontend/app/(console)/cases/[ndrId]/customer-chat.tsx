@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { ChatWindow } from "@/components/chat-window";
 import { ApiError, request } from "@/lib/api";
@@ -31,7 +32,7 @@ export function CustomerChat({ ndrId }: { ndrId: string }) {
 
   return (
     <section>
-      <h2 className="font-semibold">Customer chat</h2>
+      <h2 className="font-semibold">Try the chat as the customer</h2>
       <p className="mt-1 text-muted">
         This is what the customer sees. Write as the customer to try it: choices they confirm are really
         written to the TMS.
@@ -41,6 +42,12 @@ export function CustomerChat({ ndrId }: { ndrId: string }) {
           <div className="mt-3 h-[36rem] overflow-hidden rounded-lg border border-line">
             <ChatWindow token={token} />
           </div>
+          <Link
+            href={`/conversations/${ndrId}`}
+            className="mt-2 mr-5 inline-block text-accent-strong underline underline-offset-2"
+          >
+            Open as operations
+          </Link>
           <a
             href={`/chat#${token}`}
             target="_blank"

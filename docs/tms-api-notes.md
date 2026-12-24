@@ -87,4 +87,4 @@ Body: `reason_code`, `language`, `customer_name`. Returns 201 with one NDR recor
 - Webhook registration response, event payload and signature. Needs a public URL.
 - Sunday rejection inside the date window. On the probe date Sunday was also outside it, so the error was the general `BAD_DATE`. The docs state the rule.
 - Any signal that a prepaid link was paid.
-- Any status after `REATTEMPT_SCHEDULED`, such as delivered.
+- Any status after `REATTEMPT_SCHEDULED`, such as delivered. On 2026-12-24, 10 closed shipments showed only `REATTEMPT_SCHEDULED` and `RTO_CONFIRMED`. `api/operations/outcomes.py` reads booked shipments after their slot and keeps whatever status it finds.

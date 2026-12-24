@@ -108,7 +108,7 @@ function PageLink({ to, label, disabled }: { to: number; label: string; disabled
   const style = "rounded-md border border-line px-3 py-2";
   if (disabled) return <span className={`${style} text-muted opacity-50`}>{label}</span>;
   return (
-    <Link href={to === 1 ? "/" : `/?page=${to}`} className={`${style} bg-surface hover:border-accent`}>
+    <Link href={to === 1 ? "/ndrs" : `/ndrs?page=${to}`} className={`${style} bg-surface hover:border-accent`}>
       {label}
     </Link>
   );

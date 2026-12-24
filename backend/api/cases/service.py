@@ -4,6 +4,7 @@ Nothing here writes to the TMS. writer.py does that, from what is saved here.
 """
 
 import uuid
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -17,6 +18,10 @@ from api.cases.schemas import CorrectAddress, PayOnline, Resolution, ReturnToOri
 from api.ndrs.models import NDREvent
 from core.db import Sessions
 from integrations.tms.client import TMSClient, TMSRejected
+
+# Runs first inside the transaction, and raises if the caller may no longer act. Whatever it locks
+# stays locked until the choice is saved.
+Guard = Callable[[AsyncSession], Awaitable[None]]
 
 RTO_REASONS = {
     "did_not_order": "Customer says they did not order this",
@@ -44,7 +49,9 @@ async def choose_resolution(
     choice: Resolution,
     *,
     actor: str,
+    operator: str | None = None,
     now: datetime | None = None,
+    guard: Guard | None = None,
 ) -> None:
     """Save the customer's choice. Repeating the same one changes nothing.
 
@@ -57,16 +64,21 @@ async def choose_resolution(
     now = now or datetime.now(UTC)
     wanted: dict[str, Any] = choice.model_dump(mode="json")
     async with sessions.begin() as session:
+        if guard:
+            await guard(session)
         case, ndr = await _lock_case(session, tenant_id, ndr_id)
 
         if case.resolution is not None:
             if case.resolution != wanted:
-                session.add(_audit(case, actor, "change_requested", {"type": choice.type}))
+                session.add(_audit(case, actor, "change_requested", {"type": choice.type}, operator))
                 hand_to_operations(session, case, "change_requested")
             return
 
-        if case.status != "open":
+        # A person may still settle a case that was handed over before any choice was made.
+        if case.status != "open" and not (case.status == "operations" and actor == "operator"):
             raise NotAllowed(case.status)  # opted_out, or already with operations
+        if await _has_opt_out(session, case):
+            raise NotAllowed("opted_out")  # the TMS refuses later writes for this shipment
         if await newer_ndr_exists(session, ndr):
             raise NotAllowed("newer_ndr_exists")
         if not isinstance(choice, ReturnToOrigin) and (
@@ -78,17 +90,24 @@ async def choose_resolution(
 
         case.resolution = wanted
         case.status = "writing"
+        case.handoff_reason = None
         case.next_try_at = now
         detail: dict[str, str] = {
             key: wanted[key] for key in ("type", "date", "slot", "reason") if key in wanted
         }
-        session.add(_audit(case, actor, "resolution_chosen", detail))
+        session.add(_audit(case, actor, "resolution_chosen", detail, operator))
         for kind, params in _operations(choice, ndr):
             await _add_operation(session, case, kind, params)
 
 
 async def opt_out(
-    sessions: Sessions, tenant_id: str, ndr_id: str, *, actor: str, now: datetime | None = None
+    sessions: Sessions,
+    tenant_id: str,
+    ndr_id: str,
+    *,
+    actor: str,
+    operator: str | None = None,
+    now: datetime | None = None,
 ) -> None:
     """Suppress the phone number now, then tell the TMS after any writes already saved.
 
@@ -101,23 +120,31 @@ async def opt_out(
             .values(tenant_id=tenant_id, phone=ndr.phone, case_id=case.id)
             .on_conflict_do_nothing(index_elements=["tenant_id", "phone"])
         )
-        already = await session.scalar(
-            select(exists().where(TMSOperation.case_id == case.id, TMSOperation.kind == "opt_out"))
-        )
-        if already:
+        if await _has_opt_out(session, case):
             return
         if case.status == "open":
             case.status = "opted_out"
         case.next_try_at = now or datetime.now(UTC)
-        session.add(_audit(case, actor, "opt_out_requested", {}))
+        session.add(_audit(case, actor, "opt_out_requested", {}, operator))
         await _add_operation(session, case, "opt_out", {})
 
 
-async def hand_over(sessions: Sessions, tenant_id: str, ndr_id: str, reason: str) -> None:
+async def hand_over(
+    sessions: Sessions, tenant_id: str, ndr_id: str, reason: str, *, guard: Guard | None = None
+) -> None:
     """Give the case to operations, whatever state it is in. A write already saved still finishes."""
     async with sessions.begin() as session:
+        if guard:
+            await guard(session)
         case, _ = await _lock_case(session, tenant_id, ndr_id)
         hand_to_operations(session, case, reason)
+
+
+async def _has_opt_out(session: AsyncSession, case: RescueCase) -> bool:
+    found = await session.scalar(
+        select(exists().where(TMSOperation.case_id == case.id, TMSOperation.kind == "opt_out"))
+    )
+    return bool(found)
 
 
 async def is_opted_out(session: AsyncSession, tenant_id: str, phone: str) -> bool:
@@ -203,5 +230,7 @@ async def _add_operation(session: AsyncSession, case: RescueCase, kind: str, par
     await session.flush()  # one at a time, so ids follow the sending order
 
 
-def _audit(case: RescueCase, actor: str, event: str, detail: dict[str, str]) -> AuditEvent:
-    return AuditEvent(case_id=case.id, actor=actor, event=event, detail=detail)
+def _audit(
+    case: RescueCase, actor: str, event: str, detail: dict[str, str], operator: str | None = None
+) -> AuditEvent:
+    return AuditEvent(case_id=case.id, actor=actor, event=event, detail=detail, operator=operator)

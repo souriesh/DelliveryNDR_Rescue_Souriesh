@@ -39,8 +39,10 @@ PostgreSQL stores ingestion state and workflow state. Use migrations and databas
 
 Persist the logical operation and idempotency key before sending a write. Retries of the same operation reuse the same key.
 
-### Operations console — later phase
-Authorized staff can view conversations, inspect case status, and take over. Preserve an audit trail of automated and human actions.
+### Operations console
+Staff see every conversation, take one over, answer the customer and record a choice. There is no login: a person types their name, which only labels their chats, so the console must stay on a private network. `conversations.owner` decides who may speak: the assistant or one operator. Every change of control and every outgoing message locks the conversation first, and a control number lets the assistant notice that control changed while it was preparing an answer. The browser only talks to the Next.js app, which passes calls on to the backend, so no cross-origin access is allowed.
+
+Outcomes are read from the TMS after a booked slot has passed. A booking, a delivery and a return are counted separately.
 
 ## Ingestion flow
 1. Poll the documented NDR feed and retrieve pages using the documented pagination contract.

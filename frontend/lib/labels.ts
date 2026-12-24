@@ -43,6 +43,14 @@ const CODES: Record<string, string> = {
   no_reply: "The customer did not reply, even after a reminder.",
   asked_for_person: "The customer asked to talk to a person.",
   abusive: "The customer was abusive, so the chat was ended politely.",
+  name_needed: "Enter your name first, so that colleagues see who has the chat.",
+  not_owner: "You do not have this chat any more, so nothing was sent.",
+  not_taken_over: "Nobody has this chat.",
+  owned_by_other: "Someone else has this chat now.",
+  take_over_first: "This customer has a chat. Take it over first, so that the assistant does not answer as well.",
+  needs_a_person: "The assistant cannot finish this case. Return it to the queue instead.",
+  unknown_chat: "There is no chat for this NDR.",
+  tms_unavailable: "The TMS is not answering. Try again in a minute.",
   not_understood: "The bot could not understand the customer after three tries.",
   address_and_payment: "The customer wants to correct the address and pay online. One case can only hold one of these.",
   stopped_before_saved: "The customer agreed to a choice and then said STOP, but the choice could not be saved.",
@@ -51,6 +59,55 @@ const CODES: Record<string, string> = {
 
 export function explain(code: string): string {
   return CODES[code] ?? `The TMS refused it (${code}).`;
+}
+
+export const INTENTS: Record<string, string> = {
+  choose_slot: "Wants a new slot",
+  fix_address: "Wants to correct the address",
+  pay_online: "Wants to pay online",
+  no_longer_wants: "No longer wants the order",
+  did_not_order: "Says they did not order",
+  discount_or_refund: "Asks for money off",
+  wants_human: "Wants a person",
+  stop_messages: "Said STOP",
+  abusive: "Abusive",
+  off_topic: "Off topic",
+  unclear: "Not understood",
+  yes: "Yes",
+  no: "No",
+};
+
+/** One line of the audit log. */
+export function describe({ event, detail }: { event: string; detail: Record<string, string> }): string {
+  const operation = OPERATIONS[detail.operation] ?? detail.operation;
+  switch (event) {
+    case "resolution_chosen":
+      return `Choice recorded: ${RESOLUTIONS[detail.type] ?? detail.type}`;
+    case "change_requested":
+      return `Asked for a change: ${RESOLUTIONS[detail.type] ?? detail.type}`;
+    case "opt_out_requested":
+      return "Customer said STOP";
+    case "tms_confirmed":
+      return `TMS confirmed: ${operation}${detail.how === "already_in_tms" ? " (was already in place)" : ""}`;
+    case "tms_write_failed":
+      return `TMS write failed: ${operation} (${detail.code})`;
+    case "handed_to_operations":
+      return "Handed to operations";
+    case "taken_over":
+      return detail.from === "operator" ? "Took the chat from a colleague" : "Took over the chat";
+    case "released":
+      return detail.to === "assistant" ? "Gave the chat back to the assistant" : "Returned the chat to the queue";
+  }
+  return event;
+}
+
+export function rupees(value: number, digits = 2): string {
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(value);
 }
 
 /** "2026-12-24" as "Thu 24 Dec". A calendar date, so no time zone applies. */

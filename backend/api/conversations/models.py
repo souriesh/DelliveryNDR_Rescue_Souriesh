@@ -2,7 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, Identity, Index, Numeric, Text, func, text
+from sqlalchemy import DateTime, ForeignKey, Identity, Index, Numeric, Text, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -28,6 +28,11 @@ class Conversation(Base):
     last_activity_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     reminded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # set while the TMS is down
+    # Set while a person has the chat. Nothing automatic may be sent then. See control.py.
+    owner: Mapped[str | None] = mapped_column(Text)  # the name they typed
+    owned_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Goes up each time control changes, so an answer prepared before that is recognised and dropped.
+    control_epoch: Mapped[int] = mapped_column(server_default="0")
 
 
 class Message(Base):
@@ -36,11 +41,15 @@ class Message(Base):
     __tablename__ = "messages"
     __table_args__ = (
         Index("ix_messages_unhandled", "conversation_id", postgresql_where=text("NOT handled")),
+        UniqueConstraint("conversation_id", "client_id"),
     )
 
     id: Mapped[int] = mapped_column(Identity(), primary_key=True)
     conversation_id: Mapped[int] = mapped_column(ForeignKey("conversations.id"), index=True)
-    sender: Mapped[str] = mapped_column(Text)  # customer or bot
+    sender: Mapped[str] = mapped_column(Text)  # customer, bot or operator
+    operator: Mapped[str | None] = mapped_column(Text)
+    client_id: Mapped[str | None] = mapped_column(Text)  # from the console, so a retry is not sent twice
+    intent: Mapped[str | None] = mapped_column(Text)  # what a customer message was understood as
     body: Mapped[str] = mapped_column(Text)
     action: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # set when a button or form was used
     handled: Mapped[bool]

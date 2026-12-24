@@ -22,6 +22,7 @@ from api.cases.models import OptOut, RescueCase
 from api.cases.schemas import Resolution, ResolutionBody
 from api.cases.writer import Writer
 from api.conversations import flow, wording
+from api.conversations.control import ControlChanged, assistant_may_act, said_stop
 from api.conversations.flow import Said, State, Turn
 from api.conversations.models import Conversation, LLMCall, Message
 from api.conversations.privacy import make_safe, may_hold_address, read_address
@@ -189,13 +190,16 @@ class Agent:
             Conversation.tenant_id == self._tenant_id,
             Conversation.stage.in_(flow.WAITING),
             Conversation.retry_at.is_(None),
+            Conversation.owner.is_(None),
             ~exists().where(Message.conversation_id == Conversation.id, ~Message.handled),
-            ~exists().where(RescueCase.ndr_event_id == Conversation.ndr_event_id),
+            ~exists().where(
+                RescueCase.ndr_event_id == Conversation.ndr_event_id, RescueCase.status != "open"
+            ),
         )
         async with self._sessions() as session:
             quiet = list(
                 await session.execute(
-                    select(Conversation.id, NDREvent.ndr_id)
+                    select(Conversation, NDREvent.ndr_id)
                     .join(NDREvent, NDREvent.id == Conversation.ndr_event_id)
                     .where(
                         *waiting,
@@ -213,19 +217,20 @@ class Agent:
                     )
                 )
             )
-        for conversation_id, ndr_id in quiet:
-            await service.hand_over(self._sessions, self._tenant_id, ndr_id, "no_reply")
-            async with self._sessions.begin() as session:
-                await session.execute(
-                    update(Conversation).where(Conversation.id == conversation_id).values(stage="team")
+        for silent, ndr_id in quiet:
+            try:
+                await service.hand_over(
+                    self._sessions, self._tenant_id, ndr_id, "no_reply", guard=_wait_for_team(silent)
                 )
+            except ControlChanged:
+                continue
         for conversation_id in unreminded:
             async with self._sessions.begin() as session:
                 chat, ndr = await _lock(session, conversation_id)
-                if chat.reminded_at:
+                if chat.reminded_at or chat.owner is not None:
                     continue
                 chat.reminded_at = now
-                if await self._may_speak(session, ndr):
+                if await self._may_speak(session, chat, ndr):
                     _say(session, chat.id, wording.say("reminder", chat.language, brand=ndr.brand), now)
 
     # Outcomes
@@ -258,7 +263,7 @@ class Agent:
                     continue
                 chat.stage = "done" if status == "resolved" else "team"
                 chat.retry_at = None
-                if not await self._may_speak(session, ndr):
+                if not await self._may_speak(session, chat, ndr):
                     continue
                 for text in _outcome(status, resolution, link, chat.language):
                     _say(session, chat.id, text, self._now())
@@ -304,7 +309,7 @@ class Agent:
             waiting = await _waiting(session, conversation_id)
             last_said = await session.scalar(
                 select(func.max(Message.id)).where(
-                    Message.conversation_id == conversation_id, Message.sender == "bot"
+                    Message.conversation_id == conversation_id, Message.sender != "customer"
                 )
             )
             case_status = await session.scalar(
@@ -323,21 +328,31 @@ class Agent:
             """
             return chat.retry_at is not None or batch[-1].id > (last_said or 0)
 
-        if state.stage != "stopped" and any(_is_stop(message) for message in waiting):
+        if state.stage != "stopped" and any(said_stop(message) for message in waiting):
             # Nothing may be sent after STOP. A yes that came just before it still counts.
             before = _until_stop(waiting)
             agreed = len(before) == 1 and _simple(before[0]) is Intent.YES
-            if state.stage == "confirm" and agreed and case_status is None and answers_last_question(before):
+            if (
+                state.stage == "confirm"
+                and agreed
+                and case_status in (None, "open")
+                and answers_last_question(before)
+            ):
                 try:
-                    await self._submit(ndr, state.draft)
-                except (service.NotAllowed, TMSError):  # STOP must not wait for this
+                    await self._submit(chat, ndr, state.draft)
+                except (service.NotAllowed, TMSError, ControlChanged):  # STOP must not wait for this
                     await service.hand_over(
                         self._sessions, self._tenant_id, ndr.ndr_id, "stopped_before_saved"
                     )
             turn = flow.respond(state, Said(Intent.STOP), self._now())
             return await self._apply(chat, ndr, waiting, turn, chat.language)
 
-        if opted_out or case_status == "operations" or state.stage in ("team", "stopped"):
+        if (
+            opted_out
+            or chat.owner is not None
+            or case_status == "operations"
+            or state.stage in ("team", "stopped")
+        ):
             return await self._apply(
                 chat, ndr, waiting, Turn(state), chat.language
             )  # a person takes it from here
@@ -348,7 +363,7 @@ class Agent:
         if not in_time and batch[0].action is not None:
             return await self._apply(chat, ndr, batch, Turn(state), chat.language)  # a repeated click
         said, language = await self._understand(chat, ndr, state, batch)
-        if case_status is not None and state.stage in flow.WAITING:
+        if case_status in ("writing", "resolved") and state.stage in flow.WAITING:
             state.stage = "writing"  # someone recorded a choice on the case meanwhile
         turn = flow.respond(state, said, self._now()) if said else _use_buttons(state)
 
@@ -357,7 +372,7 @@ class Agent:
 
         if turn.state.stage == "confirm" and turn.state.draft["type"] == "correct_address":
             turn = await self._check_pincode(turn)
-        return await self._apply(chat, ndr, batch, turn, language)
+        return await self._apply(chat, ndr, batch, turn, language, said.intent if said else None)
 
     async def _understand(
         self, chat: Conversation, ndr: NDREvent, state: State, batch: list[Message]
@@ -408,7 +423,7 @@ class Agent:
         draft["checked_pincode"] = draft["pincode"]
         return turn
 
-    async def _submit(self, ndr: NDREvent, draft: dict[str, Any]) -> None:
+    async def _submit(self, chat: Conversation, ndr: NDREvent, draft: dict[str, Any]) -> None:
         wanted = {key: value for key, value in draft.items() if key != "checked_pincode"}
         if wanted["type"] == "return_to_origin":
             wanted["confirmed"] = True
@@ -420,29 +435,46 @@ class Agent:
             _resolution.validate_python(wanted),
             actor="customer",
             now=self._now(),
+            guard=assistant_may_act(chat),
         )
         self._writer.nudge()
 
     async def _apply(
-        self, chat: Conversation, ndr: NDREvent, handled: list[Message], turn: Turn, language: str
+        self,
+        chat: Conversation,
+        ndr: NDREvent,
+        handled: list[Message],
+        turn: Turn,
+        language: str,
+        intent: Intent | None = None,
     ) -> bool:
         """Do what was decided, then save the new state and the replies together.
 
-        The effects can be repeated safely, so a crash in between only repeats them.
+        The effects can be repeated safely, so a crash in between only repeats them. If control of
+        the chat changed since `chat` was read, everything but STOP is dropped, and the messages
+        are looked at again.
         """
         async with self._sessions() as session:
             newer = await _waiting(session, chat.id, after=handled[-1].id)
-        if turn.effect != "opt_out" and any(_is_stop(message) for message in newer):
+        if turn.effect != "opt_out" and any(said_stop(message) for message in newer):
             return True  # STOP arrived while we were thinking, so start over with it
 
         if turn.effect == "submit":
             try:
-                await self._submit(ndr, turn.state.draft)
+                await self._submit(chat, ndr, turn.state.draft)
+            except ControlChanged:
+                return True
             except service.NotAllowed as exc:
                 turn = _not_allowed(turn.state, exc.code, self._now())
         if turn.effect == "hand_over":
-            await service.hand_over(self._sessions, self._tenant_id, ndr.ndr_id, turn.reason)
+            try:
+                await service.hand_over(
+                    self._sessions, self._tenant_id, ndr.ndr_id, turn.reason, guard=assistant_may_act(chat)
+                )
+            except ControlChanged:
+                return True
         if turn.effect == "opt_out":
+            intent = Intent.STOP
             await service.opt_out(
                 self._sessions, self._tenant_id, ndr.ndr_id, actor="customer", now=self._now()
             )
@@ -451,12 +483,16 @@ class Agent:
         now = self._now()
         async with self._sessions.begin() as session:
             stored, _ = await _lock(session, chat.id)
+            if stored.control_epoch != chat.control_epoch and turn.effect != "opt_out":
+                return True
             # The confirmation of STOP is the only message allowed after it.
-            may_speak = turn.effect == "opt_out" or await self._may_speak(session, ndr)
+            may_speak = await self._may_speak(session, stored, ndr, after_stop=turn.effect == "opt_out")
             stored.stage, stored.draft = turn.state.stage, turn.state.draft
             stored.misses, stored.language, stored.retry_at = turn.state.misses, language, None
             await session.execute(
-                update(Message).where(Message.id.in_([m.id for m in handled])).values(handled=True)
+                update(Message)
+                .where(Message.id.in_([m.id for m in handled]))
+                .values(handled=True, intent=intent)
             )
             if may_speak:
                 for key, values in turn.replies:
@@ -467,12 +503,19 @@ class Agent:
         """Leave the message waiting, and tell the customer once that it takes longer."""
         async with self._sessions.begin() as session:
             chat, ndr = await _lock(session, conversation_id)
-            if chat.retry_at is None and await self._may_speak(session, ndr):
+            if chat.owner is not None:
+                return  # taken over meanwhile, so nothing waits for the TMS any more
+            if chat.retry_at is None and await self._may_speak(session, chat, ndr):
                 _say(session, chat.id, wording.say("one_moment", chat.language), self._now())
             chat.retry_at = self._now() + TMS_RETRY
 
-    async def _may_speak(self, session: AsyncSession, ndr: NDREvent) -> bool:
-        return not await service.is_opted_out(session, self._tenant_id, ndr.phone)
+    async def _may_speak(
+        self, session: AsyncSession, chat: Conversation, ndr: NDREvent, *, after_stop: bool = False
+    ) -> bool:
+        """Asked before every automatic message, with the conversation locked until it is saved."""
+        if chat.owner is not None:
+            return False
+        return after_stop or not await service.is_opted_out(session, self._tenant_id, ndr.phone)
 
     async def _record(self, conversation_id: int, usage: Usage) -> None:
         async with self._sessions.begin() as session:
@@ -494,6 +537,17 @@ async def _lock(session: AsyncSession, conversation_id: int) -> tuple[Conversati
     return chat, await session.get_one(NDREvent, chat.ndr_event_id)
 
 
+def _wait_for_team(chat: Conversation) -> service.Guard:
+    async def check(session: AsyncSession) -> None:
+        await assistant_may_act(chat)(session)
+        stored = await session.get_one(Conversation, chat.id)
+        if stored.last_activity_at != chat.last_activity_at:
+            raise ControlChanged  # the customer wrote just now
+        stored.stage = "team"
+
+    return check
+
+
 async def _waiting(session: AsyncSession, conversation_id: int, after: int = 0) -> list[Message]:
     return list(
         await session.scalars(
@@ -508,14 +562,10 @@ def _say(session: AsyncSession, conversation_id: int, text: str, now: datetime) 
     session.add(Message(conversation_id=conversation_id, sender="bot", body=text, handled=True, at=now))
 
 
-def _is_stop(message: Message) -> bool:
-    return message.action is None and flow.is_stop(message.body)
-
-
 def _until_stop(messages: Iterable[Message]) -> list[Message]:
     before = []
     for message in messages:
-        if _is_stop(message):
+        if said_stop(message):
             break
         before.append(message)
     return before

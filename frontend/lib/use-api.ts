@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { request } from "@/lib/api";
 
 type State<T> = { path: string; data: T | null; failed: boolean };
@@ -20,4 +20,15 @@ export function useApi<T>(path: string, refreshKey: unknown) {
   }, [path, refreshKey]);
 
   return { data: state?.data ?? null, failed: state?.failed ?? false, loading: state?.path !== path };
+}
+
+/** The same, again every few seconds while the page is visible. Call reload after a change. */
+export function useLive<T>(path: string, everyMs: number) {
+  const [tick, setTick] = useState(0);
+  const reload = useCallback(() => setTick((old) => old + 1), []);
+  useEffect(() => {
+    const timer = setInterval(() => !document.hidden && reload(), everyMs);
+    return () => clearInterval(timer);
+  }, [everyMs, reload]);
+  return { ...useApi<T>(path, tick), reload };
 }

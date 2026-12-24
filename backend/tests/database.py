@@ -17,7 +17,8 @@ from sqlalchemy.pool import NullPool
 
 import api.cases.models
 import api.conversations.models
-import api.ndrs.models  # noqa: F401 - registers the tables
+import api.ndrs.models
+import api.operations.models  # noqa: F401 - registers the tables
 from core.config import Settings
 from core.db import Base, Sessions, make_engine, make_sessions
 

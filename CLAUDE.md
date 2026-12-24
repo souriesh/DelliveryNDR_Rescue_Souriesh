@@ -24,11 +24,13 @@ Do not invent TMS endpoints, payload schemas, authentication methods, status val
 9. Do not fabricate Git history or claim tests passed unless run.
 
 ## Current priority
-Phases, status and open decisions are in `backend/reference/phases.md`. Phases 1 to 4 are done. Phase 5 (evaluation) needs approval first.
+Phases, status and open decisions are in `backend/reference/phases.md`. Phases 1 to 6 are done. Phase 7 (deploy) starts only when the user says so. Run the evaluation with `uv run python -m eval.run` after any change to the AI instructions.
 
 All shipment writes go through `backend/api/cases/`. Do not call the TMS client's write methods from anywhere else.
 
-Do not start evaluation or the operations API unless explicitly requested.
+There is no staff login, by decision of the user on 2026-12-24: neither the brief nor the TMS docs ask for one. Do not add one unless asked. The operator name is a label, not proof of identity. Only `api/conversations/control.py` changes who controls a chat, and every automatic message must check the owner while holding the conversation lock.
+
+Never count a booking as a rescue. Only a TMS status listed in `TMS_DELIVERED_STATUSES` means delivered.
 
 Ingestion steps (done):
 1. Inspect TMS docs and confirm authentication, NDR feed, pagination, schema, and errors.

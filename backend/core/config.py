@@ -1,7 +1,8 @@
+from decimal import Decimal
 from typing import Self
 from urllib.parse import urlsplit
 
-from pydantic import SecretStr, ValidationError, field_validator
+from pydantic import Field, SecretStr, ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -21,6 +22,9 @@ class Settings(BaseSettings):
     tms_tenant_id: str  # labels stored NDRs, so data from two tenants never mixes
     database_url: SecretStr  # contains the database password
     sarvam_api_key: SecretStr | None = None  # without it the chat works through its buttons only
+    # The TMS documents no status for a delivered parcel, so none is assumed. Comma separated.
+    tms_delivered_statuses: str = ""
+    human_cost_per_chat_inr: Decimal | None = Field(default=None, ge=0)  # staff cost of one taken-over chat
 
     @classmethod
     def load(cls) -> Self:
@@ -60,7 +64,11 @@ class Settings(BaseSettings):
             raise ValueError("must start with postgresql+asyncpg://")
         return value
 
-    @field_validator("sarvam_api_key", mode="before")
+    @property
+    def delivered_statuses(self) -> frozenset[str]:
+        return frozenset(part.strip() for part in self.tms_delivered_statuses.split(",") if part.strip())
+
+    @field_validator("sarvam_api_key", "human_cost_per_chat_inr", mode="before")
     @classmethod
     def _blank_is_none(cls, value: object) -> object:
         return None if value == "" else value

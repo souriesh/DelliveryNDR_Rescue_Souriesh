@@ -1,7 +1,6 @@
 """The customer chat. The token opens one conversation, so it travels in a header, never in a URL.
 
-POST /conversations hands out a token and has no login until Phase 6. Do not expose it publicly
-before then.
+POST /conversations hands out a token, so it must not be reachable by customers.
 """
 
 import secrets
@@ -116,7 +115,7 @@ async def _view(session: AsyncSession, chat: Conversation, ndr: NDREvent) -> Cha
     status: str = "bot"
     if chat.stage == "stopped" or await is_opted_out(session, chat.tenant_id, ndr.phone):
         status = "ended"
-    elif chat.stage == "team" or case_status == "operations":
+    elif chat.stage == "team" or chat.owner is not None or case_status == "operations":
         status = "team"
     thinking = any(not message.handled for message in messages)
     asking = status == "bot" and not thinking

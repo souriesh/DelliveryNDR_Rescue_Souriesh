@@ -1,5 +1,6 @@
-// Response shapes from backend/api/ndrs/schemas.py backend/api/cases/schemas.py
-// and backend/api/conversations/schemas.py.
+// Response shapes from backend/api/*/schemas.py.
+
+import { operatorName } from "@/lib/operator";
 
 export type Ndr = {
   ndr_id: string;
@@ -65,18 +66,142 @@ export type RescueCase = CaseSummary & {
   last_error: string | null;
   next_try_at: string | null;
   operations: { kind: string; status: string; error: string | null; finished_at: string | null }[];
-  history: { at: string; actor: string; event: string; detail: Record<string, string> }[];
+  history: AuditEntry[];
 };
 
 export type Chat = {
   language: string;
   status: "bot" | "team" | "ended";
   thinking: boolean;
-  messages: { id: number; sender: "bot" | "customer"; body: string; at: string }[];
+  messages: { id: number; sender: Sender; body: string; at: string }[];
   choices: { value: string; label: string }[];
   slots: { date: string; slot: Slot; label: string }[];
   address_form: { labels: Record<AddressPart, string>; values: Partial<Record<AddressPart, string>> } | null;
   labels: { send: string; write: string };
+};
+
+export type Sender = "bot" | "customer" | "operator";
+
+export type AgentStatus = "assistant" | "waiting" | "operator" | "off";
+export type ChatStatus = "open" | "completed" | "opted_out";
+
+export type ConversationSummary = {
+  ndr_id: string;
+  awb: string;
+  brand: string;
+  customer_name: string;
+  reason_code: string;
+  status: ChatStatus;
+  agent: AgentStatus;
+  needs_person: boolean;
+  owner: string | null;
+  case_status: CaseSummary["status"];
+  resolution: string | null;
+  delivery_date: string | null;
+  delivery_slot: Slot | null;
+  handoff_reason: string | null;
+  last_message: string;
+  last_sender: Sender;
+  last_message_at: string;
+};
+
+export type ConversationList = {
+  total: number;
+  waiting: number;
+  brands: string[];
+  items: ConversationSummary[];
+};
+
+export type AuditEntry = {
+  at: string;
+  actor: string;
+  operator?: string | null;
+  event: string;
+  detail: Record<string, string>;
+};
+
+export type Conversation = ConversationSummary & {
+  phone: string;
+  language: string;
+  address: string;
+  payment_mode: string;
+  cod_amount: number;
+  items: { sku: string; name: string; qty: number }[];
+  courier_remark: string | null;
+  attempt_no: number;
+  attempted_at: string;
+  newer_ndr_exists: boolean;
+  stage: string;
+  intent: string | null;
+  collected: Record<string, string>;
+  chosen: Record<string, string> | null;
+  retrying_at: string | null;
+  messages: {
+    id: number;
+    sender: Sender;
+    operator: string | null;
+    body: string;
+    intent: string | null;
+    at: string;
+  }[];
+  actions: {
+    kind: string;
+    status: string;
+    error: string | null;
+    requested_at: string;
+    finished_at: string | null;
+  }[];
+  history: AuditEntry[];
+  shipment: { status: string; since: string; checked_at: string } | null;
+  owned_since: string | null;
+  not_to_assistant: string | null;
+};
+
+export type Shipment = {
+  status: string;
+  delivery_date: string | null;
+  delivery_slot: Slot | null;
+  address: string;
+  payment_mode: string;
+  payment_link: string | null;
+  opted_out: boolean;
+  events: { at: string; event: string }[];
+  checked_at: string;
+};
+
+export type Metrics = {
+  ndrs: number;
+  shipments: number;
+  conversations: number;
+  replied: number;
+  response_rate: number | null;
+  contacted_in_30_min: number | null;
+  resolved_by_assistant: number;
+  resolved_with_person: number;
+  waiting_for_person: number;
+  booked: number;
+  upcoming: number;
+  awaiting_result: number;
+  delivered: number | null;
+  failed: number;
+  returned: number;
+  success_rate: number | null;
+  rto_rate: number | null;
+  median_minutes_to_resolve: number | null;
+  average_minutes_to_reply: number | null;
+  delivery_signal: boolean;
+  checked: number;
+  unknown_statuses: string[];
+  ai_cost: number;
+  ai_calls: number;
+  human_chats: number;
+  human_cost: number | null;
+  booked_value: number;
+  rescued_value: number | null;
+  rto_cost_low: number;
+  rto_cost_high: number;
+  cost_per_booking: number | null;
+  cost_per_rescue: number | null;
 };
 
 export type AddressPart = "line1" | "landmark" | "pincode";
@@ -102,7 +227,10 @@ export class ApiError extends Error {
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`/api${path}`, { cache: "no-store", ...init });
+    const headers = new Headers(init?.headers);
+    // The customer chat has its own token and no operator.
+    if (init?.method && !path.startsWith("/chat")) headers.set("X-Operator", encodeURIComponent(operatorName()));
+    response = await fetch(`/api${path}`, { cache: "no-store", ...init, headers });
   } catch (error) {
     if (init?.signal?.aborted) throw error;
     throw new ApiError("backend");
@@ -113,6 +241,14 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   const body = await response.text();
   return (body ? JSON.parse(body) : null) as T;
+}
+
+export function send<T>(path: string, body?: unknown): Promise<T> {
+  return request<T>(path, {
+    method: "POST",
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
 }
 
 /** The reason the backend gave, or undefined if the reply did not come from one of its rules. */

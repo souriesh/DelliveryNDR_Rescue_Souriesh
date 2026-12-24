@@ -1,4 +1,4 @@
-"""NDR endpoints. There is no login until Phase 6, so none of them return customer data."""
+"""NDR endpoints for the console, and the webhook for the TMS."""
 
 from typing import cast
 
@@ -65,6 +65,12 @@ async def list_quarantine(
         .offset(offset)
     )
     return [QuarantineOut.model_validate(row) for row in rows]
+
+
+@router.post("/check", status_code=202)
+async def check_now(request: Request) -> None:
+    """Look for new NDRs soon, instead of at the next scheduled time."""
+    cast(Poller, request.app.state.poller).nudge()
 
 
 @router.post("/webhook", status_code=202)

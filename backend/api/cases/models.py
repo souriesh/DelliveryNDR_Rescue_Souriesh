@@ -73,13 +73,18 @@ class OptOut(Base):
 
 
 class AuditEvent(Base):
-    """Who did what, in order. Rows are only ever added, and never hold customer data."""
+    """Who did what, in order. Rows are only ever added, and never hold customer data.
+
+    About a case or a chat.
+    """
 
     __tablename__ = "audit_events"
 
     id: Mapped[int] = mapped_column(Identity(), primary_key=True)
-    case_id: Mapped[int] = mapped_column(ForeignKey("rescue_cases.id"), index=True)
+    case_id: Mapped[int | None] = mapped_column(ForeignKey("rescue_cases.id"), index=True)
+    conversation_id: Mapped[int | None] = mapped_column(ForeignKey("conversations.id"), index=True)
+    operator: Mapped[str | None] = mapped_column(Text)  # the name they typed
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    actor: Mapped[str] = mapped_column(Text)  # console, customer or system
+    actor: Mapped[str] = mapped_column(Text)  # operator, customer or system. Older rows: console
     event: Mapped[str] = mapped_column(Text)
     detail: Mapped[dict[str, str]] = mapped_column(JSONB)

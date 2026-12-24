@@ -17,6 +17,8 @@
   --warn-soft: light-dark(#fdf0d9, #38290f);
   --bad: light-dark(#b3261e, #ff938a);
   --bad-soft: light-dark(#fdeceb, #3a1816);
+  --human: light-dark(#6a35b8, #c9acf7);
+  --human-soft: light-dark(#f0e9fb, #2b1f43);
 }
 
 @theme inline {
@@ -37,6 +39,8 @@
   --color-warn-soft: var(--warn-soft);
   --color-bad: var(--bad);
   --color-bad-soft: var(--bad-soft);
+  --color-human: var(--human);
+  --color-human-soft: var(--human-soft);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
@@ -56,6 +60,6 @@ button:not(:disabled) {
   outline-offset: 2px;
 }
 
-header :focus-visible {
+.bg-band :focus-visible {
   outline-color: #ffffff;
 }
