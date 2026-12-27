@@ -13,6 +13,7 @@ from typing import Any
 from api.cases.rules import IST, available_slots, slot_problem
 from api.conversations import wording
 from api.conversations.privacy import clean
+from core.brands import DEFAULT, Brand
 from integrations.ai.sarvam import Intent, Reading
 from integrations.tms.models import Slot
 
@@ -66,13 +67,23 @@ class Turn:
     reason: str = ""  # why it goes to operations
 
 
-def respond(state: State, said: Said, now: datetime) -> Turn:
+def respond(state: State, said: Said, now: datetime, rules: Brand = DEFAULT) -> Turn:
     if turn := _after_payment_choice(state, said):
         return turn
-    turn = _decide(state, said, now)
+    turn = _within_brand(_decide(state, said, now), rules)
     if turn.effect in (None, "submit") and turn.state.stage != "confirm_stop":
         turn.replies = [*_facts(said), *turn.replies]
     return turn
+
+
+def _within_brand(turn: Turn, rules: Brand) -> Turn:
+    """Stop before collecting anything for an action that the brand does not allow."""
+    wanted = turn.state.draft.get("type")
+    if turn.state.stage not in WAITING or wanted is None or wanted in rules.actions:
+        return turn
+    if wanted == "pay_online":
+        return Turn(State("asking", {}), [("no_online_payment", {})])
+    return _hand_over(turn.state, "not_allowed_for_brand", "handed_over")  # a person decides
 
 
 def _after_payment_choice(state: State, said: Said) -> Turn | None:

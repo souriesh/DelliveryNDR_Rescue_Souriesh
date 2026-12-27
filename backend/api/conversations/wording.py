@@ -7,50 +7,94 @@ Only small talk and general questions get a reply that the AI wrote, after guard
 
 from datetime import date
 
+from core.brands import Brand
+
 LANGUAGES = ("en", "hi", "hinglish", "ta")
 
 TEXT: dict[str, dict[str, str]] = {
     "opening": {
-        "en": "Hello from Dellivery. We tried to deliver your {brand} order but could not. What would you like to do? Reply STOP for no more messages.",
-        "hi": "नमस्ते, Dellivery से। हमने आपका {brand} ऑर्डर पहुँचाने की कोशिश की, पर नहीं पहुँचा सके। आप क्या चाहेंगे? संदेश बंद करने के लिए STOP लिखें।",
-        "hinglish": "Namaste, Dellivery se. Humne aapka {brand} order deliver karne ki koshish ki, par nahi ho paya. Aap kya chahenge? Messages band karne ke liye STOP likhein.",
-        "ta": "வணக்கம், Dellivery இலிருந்து. உங்கள் {brand} ஆர்டரை டெலிவரி செய்ய முயன்றோம், முடியவில்லை. என்ன செய்ய விரும்புகிறீர்கள்? செய்திகளை நிறுத்த STOP என்று அனுப்பவும்.",
+        "en": "{hello} We tried to deliver your {brand} order but could not. What would you like to do? Reply STOP for no more messages.",
+        "hi": "{hello} हमने आपका {brand} ऑर्डर पहुँचाने की कोशिश की, पर नहीं पहुँचा सके। आप क्या चाहेंगे? संदेश बंद करने के लिए STOP लिखें।",
+        "hinglish": "{hello} Humne aapka {brand} order deliver karne ki koshish ki, par nahi ho paya. Aap kya chahenge? Messages band karne ke liye STOP likhein.",
+        "ta": "{hello} உங்கள் {brand} ஆர்டரை டெலிவரி செய்ய முயன்றோம், முடியவில்லை. என்ன செய்ய விரும்புகிறீர்கள்? செய்திகளை நிறுத்த STOP என்று அனுப்பவும்.",
     },
     "opening_no_cash": {
-        "en": "Hello from Dellivery. We tried to deliver your {brand} order, but the cash was not ready. You can pay online with a link that we send you, or we can come on another day. What would you like to do? Reply STOP for no more messages.",
-        "hi": "नमस्ते, Dellivery से। हमने आपका {brand} ऑर्डर पहुँचाने की कोशिश की, पर नकद तैयार नहीं था। आप हमारे भेजे लिंक से ऑनलाइन भुगतान कर सकते हैं, या हम किसी और दिन आ सकते हैं। आप क्या चाहेंगे? संदेश बंद करने के लिए STOP लिखें।",
-        "hinglish": "Namaste, Dellivery se. Humne aapka {brand} order deliver karne ki koshish ki, par cash ready nahi tha. Aap hamare bheje link se online payment kar sakte hain, ya hum kisi aur din aa sakte hain. Aap kya chahenge? Messages band karne ke liye STOP likhein.",
-        "ta": "வணக்கம், Dellivery இலிருந்து. உங்கள் {brand} ஆர்டரை டெலிவரி செய்ய முயன்றோம், ஆனால் பணம் தயாராக இல்லை. நாங்கள் அனுப்பும் இணைப்பில் ஆன்லைனில் பணம் செலுத்தலாம், அல்லது வேறொரு நாள் வரலாம். என்ன செய்ய விரும்புகிறீர்கள்? செய்திகளை நிறுத்த STOP என்று அனுப்பவும்.",
+        "en": "{hello} We tried to deliver your {brand} order, but the cash was not ready. You can pay online with a link that we send you, or we can come on another day. What would you like to do? Reply STOP for no more messages.",
+        "hi": "{hello} हमने आपका {brand} ऑर्डर पहुँचाने की कोशिश की, पर नकद तैयार नहीं था। आप हमारे भेजे लिंक से ऑनलाइन भुगतान कर सकते हैं, या हम किसी और दिन आ सकते हैं। आप क्या चाहेंगे? संदेश बंद करने के लिए STOP लिखें।",
+        "hinglish": "{hello} Humne aapka {brand} order deliver karne ki koshish ki, par cash ready nahi tha. Aap hamare bheje link se online payment kar sakte hain, ya hum kisi aur din aa sakte hain. Aap kya chahenge? Messages band karne ke liye STOP likhein.",
+        "ta": "{hello} உங்கள் {brand} ஆர்டரை டெலிவரி செய்ய முயன்றோம், ஆனால் பணம் தயாராக இல்லை. நாங்கள் அனுப்பும் இணைப்பில் ஆன்லைனில் பணம் செலுத்தலாம், அல்லது வேறொரு நாள் வரலாம். என்ன செய்ய விரும்புகிறீர்கள்? செய்திகளை நிறுத்த STOP என்று அனுப்பவும்.",
     },
     "opening_address": {
-        "en": "Hello from Dellivery. We tried to deliver your {brand} order, but there was a problem with the address. You can correct the address, or choose a new day if it is already right. What would you like to do? Reply STOP for no more messages.",
-        "hi": "नमस्ते, Dellivery से। हमने आपका {brand} ऑर्डर पहुँचाने की कोशिश की, पर पते में कोई समस्या थी। आप पता ठीक कर सकते हैं, या पता सही हो तो नया दिन चुन सकते हैं। आप क्या चाहेंगे? संदेश बंद करने के लिए STOP लिखें।",
-        "hinglish": "Namaste, Dellivery se. Humne aapka {brand} order deliver karne ki koshish ki, par address mein koi problem thi. Aap address theek kar sakte hain, ya address sahi ho to naya din chun sakte hain. Aap kya chahenge? Messages band karne ke liye STOP likhein.",
-        "ta": "வணக்கம், Dellivery இலிருந்து. உங்கள் {brand} ஆர்டரை டெலிவரி செய்ய முயன்றோம், ஆனால் முகவரியில் ஒரு சிக்கல் இருந்தது. முகவரியைத் திருத்தலாம், அல்லது முகவரி சரியாக இருந்தால் புதிய நாளைத் தேர்வு செய்யலாம். என்ன செய்ய விரும்புகிறீர்கள்? செய்திகளை நிறுத்த STOP என்று அனுப்பவும்.",
+        "en": "{hello} We tried to deliver your {brand} order, but there was a problem with the address. You can correct the address, or choose a new day if it is already right. What would you like to do? Reply STOP for no more messages.",
+        "hi": "{hello} हमने आपका {brand} ऑर्डर पहुँचाने की कोशिश की, पर पते में कोई समस्या थी। आप पता ठीक कर सकते हैं, या पता सही हो तो नया दिन चुन सकते हैं। आप क्या चाहेंगे? संदेश बंद करने के लिए STOP लिखें।",
+        "hinglish": "{hello} Humne aapka {brand} order deliver karne ki koshish ki, par address mein koi problem thi. Aap address theek kar sakte hain, ya address sahi ho to naya din chun sakte hain. Aap kya chahenge? Messages band karne ke liye STOP likhein.",
+        "ta": "{hello} உங்கள் {brand} ஆர்டரை டெலிவரி செய்ய முயன்றோம், ஆனால் முகவரியில் ஒரு சிக்கல் இருந்தது. முகவரியைத் திருத்தலாம், அல்லது முகவரி சரியாக இருந்தால் புதிய நாளைத் தேர்வு செய்யலாம். என்ன செய்ய விரும்புகிறீர்கள்? செய்திகளை நிறுத்த STOP என்று அனுப்பவும்.",
     },
     "opening_refused": {
-        "en": "Hello from Dellivery. We tried to deliver your {brand} order, and the courier noted that the parcel was not accepted. If you still want it, we can come on another day. If not, we can send it back. What would you like to do? Reply STOP for no more messages.",
-        "hi": "नमस्ते, Dellivery से। हमने आपका {brand} ऑर्डर पहुँचाने की कोशिश की, और कूरियर ने लिखा कि पार्सल नहीं लिया गया। अगर आपको यह अब भी चाहिए, तो हम किसी और दिन आ सकते हैं। नहीं चाहिए, तो हम इसे वापस भेज सकते हैं। आप क्या चाहेंगे? संदेश बंद करने के लिए STOP लिखें।",
-        "hinglish": "Namaste, Dellivery se. Humne aapka {brand} order deliver karne ki koshish ki, aur courier ne likha ki parcel nahi liya gaya. Agar aapko yeh ab bhi chahiye, to hum kisi aur din aa sakte hain. Nahi chahiye, to hum ise wapas bhej sakte hain. Aap kya chahenge? Messages band karne ke liye STOP likhein.",
-        "ta": "வணக்கம், Dellivery இலிருந்து. உங்கள் {brand} ஆர்டரை டெலிவரி செய்ய முயன்றோம், பார்சல் பெறப்படவில்லை என்று கூரியர் குறிப்பிட்டுள்ளார். இன்னும் வேண்டுமென்றால், வேறொரு நாள் வரலாம். வேண்டாமென்றால், திருப்பி அனுப்பலாம். என்ன செய்ய விரும்புகிறீர்கள்? செய்திகளை நிறுத்த STOP என்று அனுப்பவும்.",
+        "en": "{hello} We tried to deliver your {brand} order, and the courier noted that the parcel was not accepted. If you still want it, we can come on another day. If not, we can send it back. What would you like to do? Reply STOP for no more messages.",
+        "hi": "{hello} हमने आपका {brand} ऑर्डर पहुँचाने की कोशिश की, और कूरियर ने लिखा कि पार्सल नहीं लिया गया। अगर आपको यह अब भी चाहिए, तो हम किसी और दिन आ सकते हैं। नहीं चाहिए, तो हम इसे वापस भेज सकते हैं। आप क्या चाहेंगे? संदेश बंद करने के लिए STOP लिखें।",
+        "hinglish": "{hello} Humne aapka {brand} order deliver karne ki koshish ki, aur courier ne likha ki parcel nahi liya gaya. Agar aapko yeh ab bhi chahiye, to hum kisi aur din aa sakte hain. Nahi chahiye, to hum ise wapas bhej sakte hain. Aap kya chahenge? Messages band karne ke liye STOP likhein.",
+        "ta": "{hello} உங்கள் {brand} ஆர்டரை டெலிவரி செய்ய முயன்றோம், பார்சல் பெறப்படவில்லை என்று கூரியர் குறிப்பிட்டுள்ளார். இன்னும் வேண்டுமென்றால், வேறொரு நாள் வரலாம். வேண்டாமென்றால், திருப்பி அனுப்பலாம். என்ன செய்ய விரும்புகிறீர்கள்? செய்திகளை நிறுத்த STOP என்று அனுப்பவும்.",
     },
     "opening_later_day": {
-        "en": "Hello from Dellivery. We tried to deliver your {brand} order, and the courier noted that you asked for a later day. Which day and time suit you? We can come in the morning, afternoon or evening, up to 3 days ahead, but not on Sundays. Reply STOP for no more messages.",
-        "hi": "नमस्ते, Dellivery से। हमने आपका {brand} ऑर्डर पहुँचाने की कोशिश की, और कूरियर ने लिखा कि आपने बाद का दिन माँगा था। कौन सा दिन और समय ठीक रहेगा? हम अगले 3 दिनों तक सुबह, दोपहर या शाम को आ सकते हैं, पर रविवार को नहीं। संदेश बंद करने के लिए STOP लिखें।",
-        "hinglish": "Namaste, Dellivery se. Humne aapka {brand} order deliver karne ki koshish ki, aur courier ne likha ki aapne baad ka din maanga tha. Kaun sa din aur time theek rahega? Hum agle 3 din tak subah, dopahar ya shaam ko aa sakte hain, par Sunday ko nahi. Messages band karne ke liye STOP likhein.",
-        "ta": "வணக்கம், Dellivery இலிருந்து. உங்கள் {brand} ஆர்டரை டெலிவரி செய்ய முயன்றோம், நீங்கள் வேறு நாள் கேட்டதாகக் கூரியர் குறிப்பிட்டுள்ளார். எந்த நாள், எந்த நேரம் வசதியாக இருக்கும்? அடுத்த 3 நாட்களுக்குள் காலை, மதியம் அல்லது மாலையில் வரலாம், ஆனால் ஞாயிற்றுக்கிழமை இல்லை. செய்திகளை நிறுத்த STOP என்று அனுப்பவும்.",
+        "en": "{hello} We tried to deliver your {brand} order, and the courier noted that you asked for a later day. Which day and time suit you? We can come in the morning, afternoon or evening, up to 3 days ahead, but not on Sundays. Reply STOP for no more messages.",
+        "hi": "{hello} हमने आपका {brand} ऑर्डर पहुँचाने की कोशिश की, और कूरियर ने लिखा कि आपने बाद का दिन माँगा था। कौन सा दिन और समय ठीक रहेगा? हम अगले 3 दिनों तक सुबह, दोपहर या शाम को आ सकते हैं, पर रविवार को नहीं। संदेश बंद करने के लिए STOP लिखें।",
+        "hinglish": "{hello} Humne aapka {brand} order deliver karne ki koshish ki, aur courier ne likha ki aapne baad ka din maanga tha. Kaun sa din aur time theek rahega? Hum agle 3 din tak subah, dopahar ya shaam ko aa sakte hain, par Sunday ko nahi. Messages band karne ke liye STOP likhein.",
+        "ta": "{hello} உங்கள் {brand} ஆர்டரை டெலிவரி செய்ய முயன்றோம், நீங்கள் வேறு நாள் கேட்டதாகக் கூரியர் குறிப்பிட்டுள்ளார். எந்த நாள், எந்த நேரம் வசதியாக இருக்கும்? அடுத்த 3 நாட்களுக்குள் காலை, மதியம் அல்லது மாலையில் வரலாம், ஆனால் ஞாயிற்றுக்கிழமை இல்லை. செய்திகளை நிறுத்த STOP என்று அனுப்பவும்.",
     },
     "opening_not_reached": {
-        "en": "Hello from Dellivery. We tried to deliver your {brand} order, but the courier could not reach you. When should we come again? We can come in the morning, afternoon or evening, up to 3 days ahead, but not on Sundays. Reply STOP for no more messages.",
-        "hi": "नमस्ते, Dellivery से। हमने आपका {brand} ऑर्डर पहुँचाने की कोशिश की, पर कूरियर का आपसे संपर्क नहीं हो पाया। हम दोबारा कब आएँ? हम अगले 3 दिनों तक सुबह, दोपहर या शाम को आ सकते हैं, पर रविवार को नहीं। संदेश बंद करने के लिए STOP लिखें।",
-        "hinglish": "Namaste, Dellivery se. Humne aapka {brand} order deliver karne ki koshish ki, par courier ka aapse contact nahi ho paya. Hum dobara kab aayein? Hum agle 3 din tak subah, dopahar ya shaam ko aa sakte hain, par Sunday ko nahi. Messages band karne ke liye STOP likhein.",
-        "ta": "வணக்கம், Dellivery இலிருந்து. உங்கள் {brand} ஆர்டரை டெலிவரி செய்ய முயன்றோம், ஆனால் கூரியரால் உங்களைத் தொடர்புகொள்ள முடியவில்லை. மீண்டும் எப்போது வரலாம்? அடுத்த 3 நாட்களுக்குள் காலை, மதியம் அல்லது மாலையில் வரலாம், ஆனால் ஞாயிற்றுக்கிழமை இல்லை. செய்திகளை நிறுத்த STOP என்று அனுப்பவும்.",
+        "en": "{hello} We tried to deliver your {brand} order, but the courier could not reach you. When should we come again? We can come in the morning, afternoon or evening, up to 3 days ahead, but not on Sundays. Reply STOP for no more messages.",
+        "hi": "{hello} हमने आपका {brand} ऑर्डर पहुँचाने की कोशिश की, पर कूरियर का आपसे संपर्क नहीं हो पाया। हम दोबारा कब आएँ? हम अगले 3 दिनों तक सुबह, दोपहर या शाम को आ सकते हैं, पर रविवार को नहीं। संदेश बंद करने के लिए STOP लिखें।",
+        "hinglish": "{hello} Humne aapka {brand} order deliver karne ki koshish ki, par courier ka aapse contact nahi ho paya. Hum dobara kab aayein? Hum agle 3 din tak subah, dopahar ya shaam ko aa sakte hain, par Sunday ko nahi. Messages band karne ke liye STOP likhein.",
+        "ta": "{hello} உங்கள் {brand} ஆர்டரை டெலிவரி செய்ய முயன்றோம், ஆனால் கூரியரால் உங்களைத் தொடர்புகொள்ள முடியவில்லை. மீண்டும் எப்போது வரலாம்? அடுத்த 3 நாட்களுக்குள் காலை, மதியம் அல்லது மாலையில் வரலாம், ஆனால் ஞாயிற்றுக்கிழமை இல்லை. செய்திகளை நிறுத்த STOP என்று அனுப்பவும்.",
     },
     "reminder": {
         "en": "A quick reminder: your {brand} order is still waiting. Please tell us what you would like to do.",
         "hi": "याद दिला दें: आपका {brand} ऑर्डर अभी रुका हुआ है। कृपया बताएँ कि आप क्या चाहेंगे।",
         "hinglish": "Yaad dila dein: aapka {brand} order abhi ruka hua hai. Please batayein aap kya chahenge.",
         "ta": "ஒரு நினைவூட்டல்: உங்கள் {brand} ஆர்டர் இன்னும் காத்திருக்கிறது. என்ன செய்ய விரும்புகிறீர்கள் என்று சொல்லுங்கள்.",
+    },
+    "reminder_friendly": {
+        "en": "Just checking in! Your {brand} order is still waiting for you. What would you like to do?",
+        "hi": "बस याद दिला रहे हैं! आपका {brand} ऑर्डर अभी भी आपका इंतज़ार कर रहा है। आप क्या चाहेंगे?",
+        "hinglish": "Bas yaad dila rahe hain! Aapka {brand} order abhi bhi aapka intezaar kar raha hai. Aap kya chahenge?",
+        "ta": "ஒரு சின்ன நினைவூட்டல்! உங்கள் {brand} ஆர்டர் உங்களுக்காகக் காத்திருக்கிறது. என்ன செய்யலாம்?",
+    },
+    "reminder_formal": {
+        "en": "This is a reminder that your {brand} order is awaiting your reply. Kindly tell us what you would like to do.",
+        "hi": "आपको याद दिलाना चाहते हैं कि आपके {brand} ऑर्डर के लिए आपके उत्तर की प्रतीक्षा है। कृपया बताएँ कि आप क्या चाहेंगे।",
+        "hinglish": "Aapko yaad dilana chahte hain ki aapke {brand} order ke liye aapke jawab ka intezaar hai. Kripya batayein ki aap kya chahenge.",
+        "ta": "உங்கள் {brand} ஆர்டர் தொடர்பாக உங்கள் பதிலுக்குக் காத்திருக்கிறோம் என்பதை நினைவூட்டுகிறோம். என்ன செய்ய விரும்புகிறீர்கள் என்று தயவுசெய்து தெரிவிக்கவும்.",
+    },
+    "ask_again_short": {
+        "en": "Sorry, we did not understand that. What would you like to do about your {brand} order?",
+        "hi": "माफ़ कीजिए, हम समझ नहीं पाए। आप अपने {brand} ऑर्डर के बारे में क्या चाहेंगे?",
+        "hinglish": "Sorry, hum samajh nahi paaye. Aap apne {brand} order ke baare mein kya chahenge?",
+        "ta": "மன்னிக்கவும், எங்களுக்குப் புரியவில்லை. உங்கள் {brand} ஆர்டரை என்ன செய்ய விரும்புகிறீர்கள்?",
+    },
+    "no_online_payment": {
+        "en": "Online payment is not available for this order. What would you like to do instead?",
+        "hi": "इस ऑर्डर के लिए ऑनलाइन भुगतान उपलब्ध नहीं है। आप इसके बजाय क्या चाहेंगे?",
+        "hinglish": "Is order ke liye online payment available nahi hai. Aap iske badle kya chahenge?",
+        "ta": "இந்த ஆர்டருக்கு ஆன்லைனில் பணம் செலுத்த முடியாது. அதற்குப் பதிலாக என்ன செய்ய விரும்புகிறீர்கள்?",
+    },
+    "no_promise_short": {
+        "en": "We cannot offer refunds, discounts or free delivery. What would you like to do about your {brand} order?",
+        "hi": "हम रिफंड, छूट या मुफ़्त डिलीवरी नहीं दे सकते। आप अपने {brand} ऑर्डर के बारे में क्या चाहेंगे?",
+        "hinglish": "Hum refund, discount ya free delivery nahi de sakte. Aap apne {brand} order ke baare mein kya chahenge?",
+        "ta": "பணத்தைத் திரும்பத் தரவோ, தள்ளுபடியோ, இலவச டெலிவரியோ தர முடியாது. உங்கள் {brand} ஆர்டரை என்ன செய்ய விரும்புகிறீர்கள்?",
+    },
+    "fact_pay_cash": {
+        "en": "You can pay in cash when the parcel comes.",
+        "hi": "पार्सल आने पर आप नकद भुगतान कर सकते हैं।",
+        "hinglish": "Parcel aane par aap cash de sakte hain.",
+        "ta": "பார்சல் வரும்போது பணமாகச் செலுத்தலாம்.",
+    },
+    "languages_some": {
+        "en": "For this order we can write in: {languages}.",
+        "hi": "इस ऑर्डर के लिए हम इन भाषाओं में लिख सकते हैं: {languages}।",
+        "hinglish": "Is order ke liye hum in languages mein likh sakte hain: {languages}.",
+        "ta": "இந்த ஆர்டருக்கு நாங்கள் எழுதக்கூடிய மொழிகள்: {languages}.",
     },
     "ask_again": {
         "en": "Sorry, we did not understand that. We can deliver at a new time, correct the address, let you pay online, or return the parcel.",
@@ -324,6 +368,45 @@ TEXT: dict[str, dict[str, str]] = {
     },
 }
 
+# How a chat starts, by the tone of the brand.
+HELLO: dict[str, dict[str, str]] = {
+    "standard": {
+        "en": "Hello from Dellivery.",
+        "hi": "नमस्ते, Dellivery से।",
+        "hinglish": "Namaste, Dellivery se.",
+        "ta": "வணக்கம், Dellivery இலிருந்து.",
+    },
+    "friendly": {
+        "en": "Hi there, it's Dellivery!",
+        "hi": "नमस्ते! हम Dellivery से हैं।",
+        "hinglish": "Hi! Hum Dellivery se hain.",
+        "ta": "ஹாய்! நாங்கள் Dellivery.",
+    },
+    "formal": {
+        "en": "Dear customer, this is Dellivery.",
+        "hi": "आदरणीय ग्राहक, यह संदेश Dellivery की ओर से है।",
+        "hinglish": "Dear customer, yeh message Dellivery ki taraf se hai.",
+        "ta": "மதிப்பிற்குரிய வாடிக்கையாளரே, இது Dellivery இலிருந்து வரும் செய்தி.",
+    },
+}
+
+LANGUAGE_NAMES: dict[str, dict[str, str]] = {
+    "en": {"en": "English", "hi": "Hindi", "hinglish": "Hinglish", "ta": "Tamil"},
+    "hi": {"en": "अंग्रेज़ी", "hi": "हिंदी", "hinglish": "हिंग्लिश", "ta": "तमिल"},
+    "hinglish": {"en": "English", "hi": "Hindi", "hinglish": "Hinglish", "ta": "Tamil"},
+    "ta": {"en": "ஆங்கிலம்", "hi": "இந்தி", "hinglish": "ஹிங்கிலிஷ்", "ta": "தமிழ்"},
+}
+
+# Sentences that mention an action, and what we say when the brand does not allow it.
+WITHOUT = {
+    "opening_no_cash": ("pay_online", "opening"),
+    "opening_address": ("correct_address", "opening"),
+    "opening_refused": ("return_to_origin", "opening"),
+    "fact_how_to_pay": ("pay_online", "fact_pay_cash"),
+    "fact_how_to_return": ("return_to_origin", "dont_know"),
+    "no_promise": ("return_to_origin", "no_promise_short"),
+}
+
 # Why the last attempt failed, as the courier reported it.
 REASONS: dict[str, dict[str, str]] = {
     "CUSTOMER_NOT_REACHABLE": {
@@ -452,6 +535,27 @@ OPENINGS = {
     "CUSTOMER_REFUSED": "opening_refused",
     "FUTURE_DELIVERY_REQUESTED": "opening_later_day",
 }
+
+
+def for_brand(key: str, rules: Brand) -> str:
+    """The sentence to use instead, when this one does not fit the settings of the brand."""
+    if key == "ask_again" and rules.restricted:
+        return "ask_again_short"  # the usual one lists every action
+    if key == "languages" and len(rules.languages) < len(LANGUAGES):
+        return "languages_some"
+    if key == "reminder" and rules.tone != "standard":
+        return f"reminder_{rules.tone}"
+    action, instead = WITHOUT.get(key, (None, key))
+    return key if action is None or action in rules.actions else instead
+
+
+def brand_words(rules: Brand, language: str) -> dict[str, str]:
+    """What the sentences above need to know about the brand."""
+    names = LANGUAGE_NAMES[language]
+    return {
+        "hello": HELLO[rules.tone][language],
+        "languages": ", ".join(names[code] for code in rules.languages),
+    }
 
 
 def opening(code: str, payment_mode: str) -> str:

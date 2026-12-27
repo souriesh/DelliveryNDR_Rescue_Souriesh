@@ -37,6 +37,7 @@ from api.conversations.privacy import (
     says_something,
 )
 from api.ndrs.models import NDREvent
+from core.brands import brand_rules
 from core.db import Sessions
 from integrations.ai.sarvam import MODEL, Intent, SafeText, SarvamClient, Usage
 from integrations.tms.client import TMSClient, TMSError
@@ -86,7 +87,8 @@ async def open_conversation(session: AsyncSession, ndr: NDREvent, now: datetime)
     if await session.scalar(select(exists().where(RescueCase.ndr_event_id == ndr.id))):
         raise CannotOpen("already_handled")
 
-    language = ndr.preferred_language if ndr.preferred_language in wording.LANGUAGES else "en"
+    rules = brand_rules(ndr.brand)
+    language = rules.language(ndr.preferred_language)
     token = secrets.token_urlsafe(24)
     conversation_id = await session.scalar(
         insert(Conversation)
@@ -107,8 +109,9 @@ async def open_conversation(session: AsyncSession, ndr: NDREvent, now: datetime)
         return str(
             await session.scalar(select(Conversation.token).where(Conversation.ndr_event_id == ndr.id))
         )
-    opening = wording.opening(ndr.reason_code, ndr.payment_mode)
-    _say(session, conversation_id, wording.say(opening, language, brand=ndr.brand), now)
+    opening = wording.for_brand(wording.opening(ndr.reason_code, ndr.payment_mode), rules)
+    words = wording.brand_words(rules, language)
+    _say(session, conversation_id, wording.say(opening, language, brand=ndr.brand, **words), now)
     return token
 
 
@@ -258,7 +261,8 @@ class Agent:
                     continue
                 chat.reminded_at = now
                 if await self._may_speak(session, chat, ndr):
-                    _say(session, chat.id, wording.say("reminder", chat.language, brand=ndr.brand), now)
+                    reminder = wording.for_brand("reminder", brand_rules(ndr.brand))
+                    _say(session, chat.id, wording.say(reminder, chat.language, brand=ndr.brand), now)
 
     # Outcomes
 
@@ -408,12 +412,16 @@ class Agent:
         if not in_time and batch[0].action is not None:
             return await self._apply(chat, ndr, batch, Turn(state), chat.language)  # a repeated click
         said, language = await self._understand(chat, ndr, state, batch)
+        rules = brand_rules(ndr.brand)
+        if said and said.language and said.language not in rules.languages:
+            said = replace(said, language=None)  # so the languages of the brand are offered
         chosen = said.language if said else None
         if chosen or chat.language_chosen:
             language = chosen or chat.language
+        language = rules.language(language, chat.language)
         if case_status in ("writing", "resolved") and state.stage in flow.WAITING:
             state.stage = "writing"  # someone recorded a choice on the case meanwhile
-        turn = flow.respond(state, said, self._now()) if said else _use_buttons(state)
+        turn = flow.respond(state, said, self._now(), rules) if said else _use_buttons(state)
         turn = await self._write_freely(chat, ndr, turn, state, batch, language)
 
         asked_to_stop = state.stage == "confirm_stop" and turn.effect == "opt_out"
@@ -558,8 +566,8 @@ class Agent:
         *,
         clear: bool,
     ) -> str | None:
-        if self._ai is None:
-            return None
+        if self._ai is None or brand_rules(ndr.brand).restricted:
+            return None  # the AI does not know which actions a brand leaves out, and could offer one
         async with self._sessions() as session:
             before = list(
                 await session.scalars(
@@ -905,7 +913,8 @@ def _render(
     if key == "free":
         return str(values["text"])
     draft = state.draft
-    texts = {"brand": ndr.brand}
+    rules = brand_rules(ndr.brand)
+    texts = {"brand": ndr.brand, **wording.brand_words(rules, language)}
     if "link" in values:
         texts["link"] = values["link"]
     if "day" in values:
@@ -943,7 +952,7 @@ def _render(
             texts["reason"] = wording.reason(ndr.reason_code, language)
         case "fact_possible_days":
             texts["days"] = "; ".join(wording.day_name(day, language) for day, _ in available_slots(now))
-    return wording.say(key, language, **texts)
+    return wording.say(wording.for_brand(key, rules), language, **texts)
 
 
 def _outcome(status: str, resolution: dict[str, Any] | None, link: str | None, language: str) -> list[str]:

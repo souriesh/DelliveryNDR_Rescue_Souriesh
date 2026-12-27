@@ -56,6 +56,7 @@ const CODES: Record<string, string> = {
   tms_unavailable: "The TMS is not answering. Try again in a minute.",
   not_understood: "The bot could not understand the customer after three tries.",
   address_and_payment: "The customer wants to correct the address and pay online. One case can only hold one of these.",
+  not_allowed_for_brand: "The customer wants something that the assistant may not do for this brand. Please decide.",
   landmark_required: "A new address needs a landmark.",
   payment_problem: "The customer says they paid, cannot pay with the link, or wants to pay cash. Check the payment before you answer.",
   unclear_stop: "The customer may want us to stop messaging them, but did not answer clearly.",

@@ -1,0 +1,25 @@
+# How the assistant behaves for each brand. Deploy again after a change.
+#
+# A brand that is not listed gets the defaults: every action, every language, standard tone.
+#
+#   tone       standard, friendly or formal. Changes only the greeting and the reminder.
+#   actions    what the assistant may offer: reschedule, correct_address, pay_online, return_to_origin.
+#              reschedule is always needed. A customer who asks for a new address or a return that is not
+#              allowed goes to the team. Staff can still record any choice themselves.
+#   languages  en, hi, hinglish, ta. The first one is used when we do not know the customer's language.
+#
+# STOP, asking for a person, and the safety rules are the same for every brand and cannot be changed here.
+#
+# EXAMPLES: the client has not given us any brand rules yet. Real brands below differ in tone only.
+
+["boAt"]
+tone = "friendly"
+
+["Wakefit"]
+tone = "formal"
+
+# Not a real brand. Shows every setting.
+["Example Brand"]
+tone = "formal"
+actions = ["reschedule", "correct_address", "return_to_origin"]
+languages = ["hi", "en"]

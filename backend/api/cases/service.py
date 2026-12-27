@@ -16,6 +16,7 @@ from api.cases.models import AuditEvent, OptOut, RescueCase, TMSOperation
 from api.cases.rules import slot_problem
 from api.cases.schemas import CorrectAddress, PayOnline, Resolution, ReturnToOrigin
 from api.ndrs.models import NDREvent
+from core.brands import brand_rules
 from core.db import Sessions
 from integrations.tms.client import TMSClient, TMSRejected
 
@@ -81,6 +82,8 @@ async def choose_resolution(
             raise NotAllowed("opted_out")  # the TMS refuses later writes for this shipment
         if await newer_ndr_exists(session, ndr):
             raise NotAllowed("newer_ndr_exists")
+        if actor == "customer" and choice.type not in brand_rules(ndr.brand).actions:
+            raise NotAllowed("not_allowed_for_brand")  # staff may still make an exception
         if not isinstance(choice, ReturnToOrigin) and (
             problem := slot_problem(choice.date, choice.slot, now)
         ):

@@ -378,7 +378,7 @@ def test_every_failure_reason_has_its_own_opening(language):
     names = {wording.opening(code, "COD") for code in codes}
     assert len(names) == len(codes) == 5 and "opening" not in names
     for name in names:
-        text = wording.say(name, language, brand="Acme")
+        text = wording.say(name, language, brand="Acme", hello="Hello.")
         assert "Acme" in text and "STOP" in text and "{" not in text
     assert wording.opening("SOMETHING_NEW", "COD") == wording.opening("COD_NOT_READY", "PREPAID") == "opening"
 
@@ -537,7 +537,7 @@ def test_discount_is_never_promised():
 
 def test_only_the_refusal_mentions_money_off():
     for key, texts in wording.TEXT.items():
-        if key != "no_promise":
+        if not key.startswith("no_promise"):
             for word in ("refund", "discount", "free", "छूट", "मुफ़्त", "रिफंड", "தள்ளுபடி", "இலவச"):
                 assert not any(word in text.lower() for text in texts.values()), (key, word)
 

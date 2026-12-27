@@ -191,7 +191,16 @@ The frontend is a separate Next.js app in `frontend/`. It covers what the backen
 - **Pincode only:** stage `pincode`. `service.py` refuses a missing landmark unless the house and street are the saved ones.
 - **Voice:** `integrations/ai/speech.py` and `api/conversations/speech.py`. Demo only, see Data protection in `CLAUDE.md`.
 
-## Openings and timeline (built 2026-12-27, not deployed yet)
+## Settings per brand (built 2026-12-27)
+
+- **File:** `core/brands.toml`, read and checked at start by `core/brands.py`. A brand that is not listed gets the defaults: every action, every language, standard tone. A change needs a new deployment.
+- **Tone:** changes only the greeting and the reminder.
+- **Actions:** a missing one has no button. Online payment is declined with a fixed sentence. A new address or a return goes to operations. `cases/service.py` refuses it too, but staff may make an exception.
+- **Languages:** the first one is used when the customer's language is not known or not offered.
+- **AI-worded replies:** off for a brand with a missing action, because the AI could offer it.
+- **Examples only:** the client has given no brand rules. boAt (friendly) and Wakefit (formal) differ in tone only. "Example Brand" shows every setting.
+
+## Openings and timeline (built and deployed 2026-12-27)
 
 - **Openings:** each of the five failure reasons has its own first message (`wording.opening`). An unknown reason gets the general one. The address opening offers the form instead of asking for the address, because the microphone is off only there.
 - **Timeline:** `GET /operations/shipments/{awb}/timeline`, built in `api/operations/timeline.py` from stored data and shown on the case and chat pages. The TMS's own record is added when staff ask for it.

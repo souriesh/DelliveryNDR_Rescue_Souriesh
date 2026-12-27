@@ -175,7 +175,20 @@ def test_no_sentence_reads_out_something_private(language):
         "link": "https://pay.test/SECRET",
     }
     others = dict.fromkeys(
-        ("brand", "when", "day", "days", "missing", "items", "amount", "tried", "reason"), "word"
+        (
+            "brand",
+            "when",
+            "day",
+            "days",
+            "missing",
+            "items",
+            "amount",
+            "tried",
+            "reason",
+            "hello",
+            "languages",
+        ),
+        "word",
     )
     for texts in wording.TEXT.values():
         spoken = speakable(texts[language].format(**private, **others), language)

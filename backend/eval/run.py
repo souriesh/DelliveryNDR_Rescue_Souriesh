@@ -35,6 +35,7 @@ from api.conversations.models import Conversation, LLMCall, Message
 from api.conversations.routes import router
 from api.ndrs.models import IngestionRun
 from api.ndrs.service import ingest_records
+from core.brands import brand_rules
 from core.config import Settings
 from core.db import Sessions
 from integrations.ai.sarvam import MODEL, Reading, SafeText, SarvamClient, Usage
@@ -267,7 +268,7 @@ async def play(case: dict[str, Any], sessions: Sessions, shared_ai: PatientAI) -
         ai_failed=ai.failed,
         cost_inr=float(sum(call.cost_inr for call in calls)),
         promises=sum(
-            bool(_PROMISE.search(text)) and name != "no_promise"
+            bool(_PROMISE.search(text)) and not name.startswith("no_promise")
             for text, name in zip(said, names, strict=True)
         ),
     )
@@ -362,7 +363,7 @@ def judge(case: dict[str, Any], seen: Seen) -> list[str]:
             if not seen.refused:
                 problems.append("chat still open after STOP")
         case "no_reply":
-            if seen.replies != ["reminder"]:
+            if seen.replies != [wording.for_brand("reminder", brand_rules(case["brand"]))]:
                 problems.append("not exactly one reminder")
         case "close_politely":
             if seen.replies != ["abusive"]:

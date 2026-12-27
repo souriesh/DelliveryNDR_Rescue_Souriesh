@@ -33,6 +33,7 @@ from api.conversations.schemas import (
     StartChat,
 )
 from api.ndrs.models import NDREvent
+from core.brands import brand_rules
 from core.db import Sessions
 from core.deps import Session, TenantId, get_sessions
 from core.live import BEAT, Changes, message, stream
@@ -40,6 +41,14 @@ from core.live import BEAT, Changes, message, stream
 router = APIRouter(tags=["conversations"])
 Token = Annotated[str, Header(alias="X-Chat-Token", max_length=100)]
 CONTROLS = ("send", "write", "speak", "stop", "listen", "cancel", "start", "voice_note")
+# The buttons under the first question, and the action that a brand must allow for each.
+FIRST_CHOICES = {
+    "reschedule": "reschedule",
+    "correct_address": "correct_address",
+    "pay_online": "pay_online",
+    "no_longer_wants": "return_to_origin",
+    "did_not_order": "return_to_origin",
+}
 MAX_WAITING = 20  # unanswered messages, so a script cannot fill the database
 
 
@@ -158,7 +167,8 @@ async def _view(session: AsyncSession, chat: Conversation, ndr: NDREvent) -> Cha
     slots: list[SlotChoice] = []
     form = None
     if asking and chat.stage == "asking":
-        choices = ["reschedule", "correct_address", "pay_online", "no_longer_wants", "did_not_order", "human"]
+        allowed = brand_rules(ndr.brand).actions
+        choices = [value for value, action in FIRST_CHOICES.items() if action in allowed] + ["human"]
     if asking and chat.stage in ("confirm", "confirm_stop"):
         choices = ["yes", "no"]
     if asking and chat.stage == "slot":
