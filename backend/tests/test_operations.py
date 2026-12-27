@@ -428,6 +428,7 @@ def test_list_and_filters(desk):
 
         assert await ids() == (["NDR1", "NDR2"], 2)
         assert await ids(limit=1, offset=1) == (["NDR2"], 2)
+        assert await ids(order="oldest") == (["NDR2", "NDR1"], 2)
         assert await ids(awb="dlv2") == (["NDR2"], 1)
         assert await ids(awb="%") == ([], 0)
         assert await ids(brand="boAt") == (["NDR2"], 1)
@@ -459,6 +460,58 @@ def test_detail_shows_what_was_understood_and_collected(desk):
         world.fake.faults["DLV1"] = ["500"] * 5
         assert (await client.post("/operations/conversations/NDR1/shipment")).status_code == 503
         assert (await client.get("/operations/conversations/NOPE")).status_code == 404
+
+    desk(body)
+
+
+def test_the_timeline_holds_every_event_of_a_shipment(desk):
+    async def body(world):
+        client = world.as_("Asha")
+        world.now += timedelta(minutes=46)
+        await world.agent.follow_up()
+        await world.say("Please come tomorrow evening", "yes")
+        await world.take()
+        await world.write("Hello, this is Asha.")
+        assert (await client.post("/operations/conversations/NDR1/shipment")).status_code == 200
+
+        reply = await client.get("/operations/shipments/DLV1/timeline")
+        events = reply.json()
+        assert events == sorted(events, key=lambda event: datetime.fromisoformat(event["at"]))
+        seen = [(event["actor"], event["event"]) for event in events]
+        for expected in (
+            ("courier", "delivery_failed"),
+            ("system", "ndr_received"),
+            ("bot", "chat_opened"),
+            ("bot", "reminder_sent"),
+            ("customer", "message"),
+            ("customer", "resolution_chosen"),
+            ("system", "tms_requested"),
+            ("system", "tms_confirmed"),
+            ("operator", "taken_over"),
+            ("operator", "message"),
+            ("tms", "status_seen"),
+        ):
+            assert expected in seen, expected
+        assert seen.count(("bot", "chat_opened")) == seen.count(("bot", "reminder_sent")) == 1
+        assert PHONE not in reply.text and "this is Asha" not in reply.text  # no customer data, no texts
+
+        assert (await client.get("/operations/shipments/NOPE/timeline")).status_code == 404
+        main.app.state.tenant_id = "t2"
+        assert (await client.get("/operations/shipments/DLV1/timeline")).status_code == 404
+
+    desk(body)
+
+
+def test_the_timeline_covers_every_failed_attempt(desk):
+    async def body(world):
+        await world.store("NDR2", attempt_no=2)
+        await world.store("NDR3", awb="DLV3")  # another shipment, without a chat or a case
+        await world.take()
+        other = (await world.as_("Asha").get("/operations/shipments/DLV3/timeline")).json()
+        assert [event["event"] for event in other] == ["delivery_failed", "ndr_received"]
+        events = (await world.as_("Asha").get("/operations/shipments/DLV1/timeline")).json()
+        failed = [event["ndr_id"] for event in events if event["event"] == "delivery_failed"]
+        assert sorted(failed) == ["NDR1", "NDR2"]
 
     desk(body)
 
@@ -581,6 +634,26 @@ def test_booking_outcomes(failed_again, status, hours, outcome):
         now=now,
     )
     assert found == outcome
+
+
+def test_results_per_brand_add_up_to_the_totals(desk):
+    async def body(world):
+        await world.store("NDR2", "DLV2", brand="boAt")
+        await world.store("NDR3", "DLV3", brand="boAt")
+        await world.open("NDR2")
+        await world.say("Please come tomorrow evening", "yes")  # NDR1, Plum
+        async with world.sessions.begin() as session:  # returned outside this system
+            seen = {"status": "RTO_CONFIRMED", "status_since": world.now, "checked_at": world.now}
+            session.add(ShipmentCheck(tenant_id="t1", awb="DLV2", events=[], **seen))
+        numbers = await world.metrics()
+        boat, plum = sorted(numbers.brands, key=lambda row: row.brand.lower())
+        assert (boat.brand, boat.ndrs, boat.conversations, boat.replied) == ("boAt", 2, 1, 0)
+        assert (boat.booked, boat.returned, boat.delivered) == (0, 1, None)
+        assert (plum.ndrs, plum.replied, plum.booked, plum.returned) == (1, 1, 1, 0)
+        for name in ("ndrs", "conversations", "replied", "booked", "failed", "returned"):
+            assert sum(getattr(row, name) for row in numbers.brands) == getattr(numbers, name), name
+
+    desk(body)
 
 
 def test_response_and_handling_numbers(desk):

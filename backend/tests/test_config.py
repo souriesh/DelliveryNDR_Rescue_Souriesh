@@ -114,3 +114,10 @@ def test_blank_tenant_id(monkeypatch):
     monkeypatch.setenv("TMS_API_KEY", KEY)
     monkeypatch.setenv("TMS_TENANT_ID", " ")
     assert "TMS_TENANT_ID" in load_error()
+
+
+def test_web_addresses_are_split(monkeypatch):
+    monkeypatch.setenv("TMS_BASE_URL", URL)
+    monkeypatch.setenv("TMS_API_KEY", KEY)
+    monkeypatch.setenv("FRONTEND_ORIGINS", "https://a.test, https://b.test")
+    assert Settings.load().origins == {"https://a.test", "https://b.test"}

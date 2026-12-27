@@ -159,7 +159,6 @@ def test_available_slots_leave_out_sunday_and_past_slots():
         ADDRESS_BODY | {"landmark": "-"},
         ADDRESS_BODY | {"pincode": "40002"},
         ADDRESS_BODY | {"pincode": "4000211"},
-        {k: v for k, v in ADDRESS_BODY.items() if k != "landmark"},
         {k: v for k, v in ADDRESS_BODY.items() if k != "slot"},
         {"type": "reschedule", "date": TOMORROW, "slot": "night"},
         {"type": "return_to_origin", "reason": "no_longer_wants"},
@@ -171,6 +170,24 @@ def test_available_slots_leave_out_sunday_and_past_slots():
 def test_incomplete_requests_are_refused(body):
     with pytest.raises(ValidationError):
         parse(body)
+
+
+@pytest.mark.parametrize(
+    "line1, allowed", [("1 Secret Street", True), ("Flat 302, Secret Apartments", False)]
+)
+def test_only_the_house_we_have_may_go_without_a_landmark(line1, allowed):
+    async def body(world):
+        choice = parse({k: v for k, v in ADDRESS_BODY.items() if k != "landmark"} | {"line1": line1})
+        if allowed:
+            await world.choose(choice)
+            await world.writer.run_due()
+            assert world.fake.actions() == ["address", "reattempt"]
+            assert "landmark" not in world.fake.applied[0][1]
+        else:
+            with pytest.raises(service.NotAllowed, match="landmark_required"):
+                await world.choose(choice)
+
+    rescue(body)
 
 
 def test_address_does_not_appear_in_repr():

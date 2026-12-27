@@ -14,7 +14,7 @@ export type Ndr = {
   received_at: string;
 };
 
-export type NdrList = { total: number; items: Ndr[] };
+export type NdrList = { total: number; brands: string[]; reasons: string[]; items: Ndr[] };
 
 export type Run = {
   id: number;
@@ -77,7 +77,8 @@ export type Chat = {
   choices: { value: string; label: string }[];
   slots: { date: string; slot: Slot; label: string }[];
   address_form: { labels: Record<AddressPart, string>; values: Partial<Record<AddressPart, string>> } | null;
-  labels: { send: string; write: string };
+  voice: boolean; // false while we ask for an address
+  labels: Record<"send" | "write" | "speak" | "stop" | "listen" | "cancel" | "start" | "voice_note", string>;
 };
 
 export type Sender = "bot" | "customer" | "operator";
@@ -119,6 +120,8 @@ export type AuditEntry = {
   event: string;
   detail: Record<string, string>;
 };
+
+export type TimelineEntry = AuditEntry & { ndr_id: string | null };
 
 export type Conversation = ConversationSummary & {
   phone: string;
@@ -169,7 +172,19 @@ export type Shipment = {
   checked_at: string;
 };
 
+export type BrandResult = {
+  brand: string;
+  ndrs: number;
+  conversations: number;
+  replied: number;
+  booked: number;
+  delivered: number | null;
+  failed: number;
+  returned: number;
+};
+
 export type Metrics = {
+  brands: BrandResult[];
   ndrs: number;
   shipments: number;
   conversations: number;
@@ -212,6 +227,9 @@ export type ChatMessage =
   | { type: "slot"; date: string; slot: Slot }
   | ({ type: "address" } & Record<AddressPart, string>);
 
+// On Firebase there is no server to pass calls on, so the browser calls the backend itself.
+const BACKEND = process.env.NEXT_PUBLIC_BACKEND_URL || "/api";
+
 export type Problem = "backend" | "database" | "unknown";
 
 export class ApiError extends Error {
@@ -225,12 +243,17 @@ export class ApiError extends Error {
 }
 
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const body = await (await open(path, init)).text();
+  return (body ? JSON.parse(body) : null) as T;
+}
+
+/** The response, or an ApiError that says what went wrong. */
+export async function open(path: string, init?: RequestInit): Promise<Response> {
   let response: Response;
   try {
     const headers = new Headers(init?.headers);
-    // The customer chat has its own token and no operator.
     if (init?.method && !path.startsWith("/chat")) headers.set("X-Operator", encodeURIComponent(operatorName()));
-    response = await fetch(`/api${path}`, { cache: "no-store", ...init, headers });
+    response = await fetch(`${BACKEND}${path}`, { cache: "no-store", ...init, headers });
   } catch (error) {
     if (init?.signal?.aborted) throw error;
     throw new ApiError("backend");
@@ -239,8 +262,7 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
     const code = await refusal(response);
     throw code ? new ApiError("unknown", code) : new ApiError(await diagnose());
   }
-  const body = await response.text();
-  return (body ? JSON.parse(body) : null) as T;
+  return response;
 }
 
 export function send<T>(path: string, body?: unknown): Promise<T> {
@@ -261,7 +283,7 @@ async function refusal(response: Response): Promise<string | undefined> {
 /** After a failed call, ask /health whether the backend or its database is down. */
 async function diagnose(): Promise<Problem> {
   try {
-    const response = await fetch("/api/health", { cache: "no-store" });
+    const response = await fetch(`${BACKEND}/health`, { cache: "no-store" });
     const health = await response.json();
     return health.database === "ok" ? "unknown" : "database";
   } catch {

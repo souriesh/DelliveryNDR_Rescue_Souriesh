@@ -1,41 +1,36 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { type AddressPart, ApiError, type Chat, type ChatMessage, request } from "@/lib/api";
+import { useEffect, useRef, useState } from "react";
+import { type AddressPart, type Chat, type ChatMessage, request } from "@/lib/api";
+import { listen } from "@/lib/live";
+import { Bubbles } from "@/components/bubbles";
+import { Icon } from "@/components/icons";
+import { FIELD } from "@/components/ui";
+import { Listen, Microphone } from "@/components/voice";
 
-const REFRESH_MS = 1500;
 const PARTS: AddressPart[] = ["line1", "landmark", "pincode"];
+
+const WHO = { bot: "Automatic assistant", team: "Our team replies here", ended: "Chat ended" };
 
 /** The customer chat. Fills its parent, so the parent sets the size. */
 export function ChatWindow({ token }: { token: string }) {
   const [chat, setChat] = useState<Chat | null>(null);
-  const [problem, setProblem] = useState<"link" | "connection" | null>(null);
+  const [problem, setProblem] = useState<"link" | "connection" | "send" | null>(null);
   const [busy, setBusy] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
 
-  const load = useCallback(async () => {
-    try {
-      setChat(await request<Chat>("/chat", { headers: { "X-Chat-Token": token } }));
-      setProblem(null);
-    } catch (error) {
-      const unknown = error instanceof ApiError && (error.code === "unknown_chat" || !token);
-      setProblem(unknown ? "link" : "connection");
-    }
-  }, [token]);
-
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    let stopped = false;
-    async function loop() {
-      if (!document.hidden) await load();
-      if (!stopped) timer = setTimeout(loop, REFRESH_MS);
-    }
-    void loop();
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
-  }, [load]);
+  // The backend sends the chat now, and again each time something changes.
+  useEffect(
+    () =>
+      listen("/chat/live", { "X-Chat-Token": token }, {
+        onData: (data) => {
+          setChat(JSON.parse(data) as Chat);
+          setProblem(null);
+        },
+        onProblem: ({ code }) => setProblem(code === "unknown_chat" || !token ? "link" : "connection"),
+      }),
+    [token],
+  );
 
   const count = chat?.messages.length;
   useEffect(() => {
@@ -53,11 +48,12 @@ export function ChatWindow({ token }: { token: string }) {
         headers: { "Content-Type": "application/json", "X-Chat-Token": token },
         body: JSON.stringify(message),
       });
-      setChat(updated);
+      // The open connection may already have brought something newer.
+      setChat((old) => (lastId(updated) > lastId(old) ? updated : old));
       setProblem(null);
       return true;
     } catch {
-      setProblem("connection");
+      setProblem("send");
       return false;
     } finally {
       setBusy(false);
@@ -66,57 +62,52 @@ export function ChatWindow({ token }: { token: string }) {
 
   if (!chat) {
     return (
-      <div className="px-6 py-24 text-center">
-        <p className="text-muted">
-          {problem === "link"
-            ? "This link does not work. Please open the full link from your message."
-            : problem === "connection"
-              ? "We cannot connect right now. Trying again…"
-              : "Loading…"}
-        </p>
+      <div className="flex h-full items-center justify-center px-8 text-center text-muted">
+        {problem === "link"
+          ? "This link does not work. Please open the full link from your message."
+          : problem === "connection"
+            ? "We cannot connect right now. Trying again…"
+            : "Loading…"}
       </div>
     );
   }
 
-  const chip =
-    "rounded-full border border-accent bg-surface px-4 py-2.5 text-accent-strong hover:bg-accent-soft disabled:opacity-50";
-
   return (
-    <div lang={chat.language === "hinglish" ? "hi-Latn" : chat.language} className="flex h-full flex-col text-base">
+    <div lang={chat.language === "hinglish" ? "hi-Latn" : chat.language} className="flex h-full flex-col bg-chat">
+      <header className="flex items-center gap-3 bg-chat-green px-4 py-2.5 text-white">
+        <span aria-hidden="true" className="flex size-10 items-center justify-center rounded-full bg-white text-chat-green">
+          <Icon name="parcel" />
+        </span>
+        <div>
+          <h1 className="leading-5 font-semibold">Dellivery</h1>
+          <p lang="en" className="text-xs">
+            {WHO[chat.status]}
+          </p>
+        </div>
+      </header>
 
-      <div ref={scroller} className="flex-1 overflow-y-auto px-4 py-5">
-        <ol aria-live="polite" className="space-y-3">
-          {chat.messages.map(({ id, sender, body }) => (
-            <li key={id} className={`flex ${sender === "customer" ? "justify-end" : ""}`}>
-              <p
-                className={`max-w-[85%] rounded-2xl px-4 py-2.5 break-words whitespace-pre-line ${
-                  sender === "customer" ? "rounded-br-md bg-accent text-white" : "rounded-bl-md bg-accent-soft"
-                }`}
-              >
-                <WithLinks text={body} />
-              </p>
-            </li>
-          ))}
-        </ol>
-        {chat.thinking && <p className="mt-3 animate-pulse text-muted motion-reduce:animate-none">•••</p>}
+      <div ref={scroller} className="flex-1 overflow-y-auto px-3 pb-4 sm:px-5">
+        <Bubbles
+          messages={chat.messages.map((message) => ({
+            ...message,
+            ours: message.sender === "customer",
+            key: message.sender,
+          }))}
+          lang={chat.language}
+          body={({ body }) => <WithLinks text={body} />}
+          below={({ id, sender }) => sender === "bot" && <Listen token={token} id={id} label={chat.labels.listen} />}
+        />
+        {chat.thinking && <Typing />}
 
-        <div className="mt-4 space-y-4">
+        <div className="mt-3 space-y-3">
           {chat.address_form && (
             <AddressFields key={count} form={chat.address_form} send={send} label={chat.labels.send} busy={busy} />
           )}
-          {chat.slots.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {chat.slots.map(({ date, slot, label }) => (
-                <button key={label} type="button" disabled={busy} onClick={() => send({ type: "slot", date, slot })} className={chip}>
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
+          {chat.slots.length > 0 && <Slots slots={chat.slots} send={send} busy={busy} />}
           {chat.choices.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {chat.choices.map(({ value, label }) => (
-                <button key={value} type="button" disabled={busy} onClick={() => send({ type: "choice", value })} className={chip}>
+                <button key={value} type="button" disabled={busy} onClick={() => send({ type: "choice", value })} className={CHIP}>
                   {label}
                 </button>
               ))}
@@ -127,20 +118,88 @@ export function ChatWindow({ token }: { token: string }) {
 
       {problem && (
         <p role="alert" className="bg-bad-soft px-5 py-2 text-sm text-bad">
-          We cannot connect right now. Trying again…
+          {problem === "send" ? "That was not sent. Please try again." : "We cannot connect right now. Trying again…"}
         </p>
       )}
-      {chat.status !== "ended" && <TextBox labels={chat.labels} send={send} busy={busy} />}
+      {chat.status !== "ended" && <TextBox token={token} chat={chat} send={send} busy={busy} />}
     </div>
   );
 }
 
-function TextBox({
-  labels,
+export const SEND =
+  "flex size-11 shrink-0 items-center justify-center rounded-full bg-chat-green text-white disabled:opacity-50";
+const CHIP =
+  "rounded-lg bg-background px-4 py-2.5 text-sm font-medium text-chat-green shadow-xs enabled:hover:bg-side disabled:opacity-50";
+
+function Typing() {
+  return (
+    <div className="mt-3 flex">
+      <p className="flex gap-1 rounded-lg rounded-tl-none bg-background px-3.5 py-3 shadow-xs">
+        <span className="sr-only">…</span>
+        {[0, 1, 2].map((dot) => (
+          <span
+            key={dot}
+            className="size-1.5 animate-[typing_1.2s_infinite] rounded-full bg-muted"
+            style={{ animationDelay: `${dot * 0.15}s` }}
+          />
+        ))}
+      </p>
+    </div>
+  );
+}
+
+/** One row for each day. A label is "Monday, 28 December, morning" in the customer's language. */
+function Slots({
+  slots,
   send,
   busy,
 }: {
-  labels: Chat["labels"];
+  slots: Chat["slots"];
+  send: (message: ChatMessage) => Promise<boolean>;
+  busy: boolean;
+}) {
+  const days = [...new Set(slots.map(({ date }) => date))];
+  const cut = (label: string) => label.lastIndexOf(", ");
+  return (
+    <div className="max-w-sm divide-y divide-line rounded-lg bg-background shadow-xs">
+      {days.map((day) => {
+        const options = slots.filter(({ date }) => date === day);
+        return (
+          <div key={day} className="px-4 py-3">
+            <p className="mb-2 text-sm font-semibold">{options[0].label.slice(0, cut(options[0].label))}</p>
+            <div className="grid grid-cols-3 gap-2">
+              {options.map(({ date, slot, label }) => (
+                <button
+                  key={slot}
+                  type="button"
+                  disabled={busy}
+                  aria-label={label}
+                  onClick={() => send({ type: "slot", date, slot })}
+                  className="rounded border border-line px-1 py-2 text-sm font-medium text-chat-green first-letter:uppercase enabled:hover:bg-side disabled:opacity-50"
+                >
+                  {label.slice(cut(label) + 2)}
+                </button>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function lastId(chat: Chat | null): number {
+  return chat?.messages.at(-1)?.id ?? 0;
+}
+
+function TextBox({
+  token,
+  chat: { labels, voice },
+  send,
+  busy,
+}: {
+  token: string;
+  chat: Chat;
   send: (message: ChatMessage) => Promise<boolean>;
   busy: boolean;
 }) {
@@ -152,21 +211,25 @@ function TextBox({
   }
 
   return (
-    <form onSubmit={submit} className="flex gap-2 border-t border-line p-3">
-      <input
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-        maxLength={1000}
-        aria-label={labels.write}
-        placeholder={labels.write}
-        className="min-w-0 flex-1 rounded-full border border-line bg-surface px-4 py-2.5"
-      />
-      <button
-        type="submit"
-        disabled={busy || !text.trim()}
-        className="rounded-full bg-accent px-5 font-medium text-white disabled:opacity-50"
-      >
-        {labels.send}
+    <form
+      onSubmit={submit}
+      className="relative flex items-center gap-2 px-3 pt-1 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+    >
+      <div className="composer min-w-0 flex-1 rounded-full bg-background px-4 shadow-xs">
+        <input
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          maxLength={1000}
+          aria-label={labels.write}
+          placeholder={labels.write}
+          className="w-full bg-transparent py-2.5 text-base placeholder:text-muted"
+        />
+      </div>
+      {voice && (
+        <Microphone token={token} labels={labels} onText={(said) => setText((old) => `${old} ${said}`.trim().slice(0, 1000))} />
+      )}
+      <button type="submit" aria-label={labels.send} disabled={busy || !text.trim()} className={SEND}>
+        <Icon name="send" className="size-5" />
       </button>
     </form>
   );
@@ -190,9 +253,9 @@ function AddressFields({
   }
 
   return (
-    <form onSubmit={submit} className="space-y-3 rounded-2xl border border-line p-4">
+    <form onSubmit={submit} className="max-w-sm space-y-3 rounded-lg bg-background p-4 shadow-xs">
       {PARTS.map((part) => (
-        <label key={part} className="block text-sm first-letter:uppercase">
+        <label key={part} className="block text-sm font-medium first-letter:uppercase">
           {form.labels[part]}
           <input
             name={part}
@@ -200,11 +263,11 @@ function AddressFields({
             maxLength={200}
             defaultValue={form.values[part]}
             inputMode={part === "pincode" ? "numeric" : undefined}
-            className="mt-1 w-full rounded-md border border-line bg-surface px-3 py-2.5 text-base"
+            className={`mt-1 font-normal ${FIELD}`}
           />
         </label>
       ))}
-      <button type="submit" disabled={busy} className="rounded-md bg-accent px-5 py-2.5 font-medium text-white disabled:opacity-50">
+      <button type="submit" disabled={busy} className="w-full rounded bg-chat-green px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
         {label}
       </button>
     </form>
@@ -215,7 +278,7 @@ function AddressFields({
 function WithLinks({ text }: { text: string }) {
   return text.split(/(https:\/\/\S+)/).map((piece, index) =>
     piece.startsWith("https://") ? (
-      <a key={index} href={piece} target="_blank" rel="noreferrer" className="underline underline-offset-2">
+      <a key={index} href={piece} target="_blank" rel="noreferrer" className="text-accent-strong underline underline-offset-2">
         {piece}
       </a>
     ) : (

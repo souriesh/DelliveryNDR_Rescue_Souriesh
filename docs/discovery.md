@@ -1,187 +1,82 @@
 # M1 — Discovery Note
 
-**Project:** Dellivery NDR Rescue  
-**Status:** Updated 24 December 2026 with findings from the TMS sandbox and the supplied data
+**Project:** Dellivery NDR Rescue. **Updated:** 27 December 2026. Details, decisions and progress are in the [discovery log](discovery-log.md).
 
-## 1. Problem Discovery
+## 1. Problem
 
-Dellivery currently faces a significant number of failed Cash-on-Delivery (COD) shipments. When a delivery attempt fails, the shipment generates a Non-Delivery Report (NDR) in the Transport Management System (TMS).
+About 18% of Cash-on-Delivery (COD) shipments fail their first delivery attempt. Each failure creates a Non-Delivery Report (NDR) in the Transport Management System (TMS). Staff then call customers by hand, often too late: the parcel is already on its way back. Each return to origin (RTO) costs the brand about ₹150–200 in freight.
 
-These NDRs require timely customer intervention. However, the current process relies heavily on manual calls, making it difficult to contact customers before shipments are marked for Return to Origin (RTO).
+**Dellivery loses parcels it could deliver, because customers are not reached and their problem is not solved in time.**
 
-The primary problem identified is that **Dellivery is losing potentially deliverable shipments because customer issues are not being identified and resolved quickly enough.**
+## 2. Users
 
-## 2. Users and Stakeholders
+- **Customers** whose delivery failed. They want a new time, a corrected address, online payment, or to refuse the order.
+- **NDR operations team**, 40 people in Gurugram. They contact customers and handle difficult cases.
+- **Brand and operations managers.** They want fewer returns, lower cost, and a clear view of results.
 
-Three primary stakeholder groups were identified:
+## 3. Today's Process
 
-- **Customers:** Individuals whose COD shipments have experienced a failed delivery attempt. They need to communicate the reason for failure and choose an appropriate resolution.
-- **NDR Operations Team:** A 40-person team based in Gurugram responsible for contacting customers and resolving NDR cases.
-- **Brand and Operations Managers:** Stakeholders interested in reducing RTOs, logistics costs, and manual operational effort.
+1. The courier cannot deliver, and the TMS records an NDR.
+2. The team works through NDRs in spreadsheets and calls customers. It reaches about 35% of them.
+3. The team solves the problem, or the parcel goes back.
 
-## 3. Current Process and Findings
+In the 2,000 supplied NDRs, customers were not reachable (38%), had an address issue (23%), asked for a later day (14%), refused (13%) or had no cash ready (12%). Half are already second attempts, and 31% have no known language.
 
-The current NDR resolution process works as follows:
+## 4. Success Metrics
 
-1. A courier attempts delivery but cannot complete it.
-2. The failed attempt is recorded as an NDR in the TMS.
-3. The NDR operations team receives and works through NDR records using spreadsheets.
-4. Team members manually call customers to understand the reason for the failed delivery.
-5. Depending on the customer's response, the team attempts to resolve the issue or allows the shipment to proceed towards RTO.
-
-The following findings were established during discovery:
-
-| Finding | Evidence / Detail |
-|---|---|
-| High delivery failure rate | Approximately 18% of COD shipments fail their first delivery attempt. |
-| Limited customer reach | The current team successfully reaches approximately 35% of affected customers. |
-| Delayed intervention | Customers are sometimes contacted only after the courier has marked the shipment for return. |
-| High operational effort | A 40-person team manually handles NDR outreach. |
-| Financial impact | Each RTO costs the brand approximately ₹150–₹200 in two-way freight. |
-| Integration dependency | Resolutions must be written back to the TMS so the courier can act on the next run. |
-
-## 4. Business Success Criteria
-
-The client identified the following targets for evaluating the solution:
-
-| Metric | Current | Target |
+| Metric | Today | Target |
 |---|---:|---:|
 | RTO rate | 31% | Below 24% |
-| Reattempt success rate | Not specified | Above 70% |
-| Median resolution time | Not specified | Below 2 hours |
+| Reattempt success rate | Not known | Above 70% |
+| Median time to resolve | Not known | Below 2 hours |
+| Customers contacted within 30 minutes | Not known | Every eligible customer |
+| Cost per rescued shipment | Not known | Above ₹10 needs an explanation |
 
-An additional operational expectation is that every eligible NDR customer should be contacted within 30 minutes of the failed delivery attempt.
+A booking is not a rescue. Only a delivery confirmed by the TMS counts. The sandbox has shown no "delivered" status so far, so rescues, reattempt success and the RTO rate stay "not known yet".
 
-The client also wants visibility into conversations, human interventions, rescued shipments, and cost per rescued shipment. Costs exceeding ₹10 per rescued shipment require an explanation.
+## 5. Scope
 
-## 5. Operational and Technical Discoveries
+**In scope**
 
-Discussions with the client and TMS integration stakeholders revealed several important system constraints.
+- Collect NDRs from the TMS by polling, with webhooks as an early signal.
+- Chat in English, Hindi, Hinglish and Tamil, starting from the reason the delivery failed.
+- New slot, corrected address with a pincode check, online payment, or return.
+- One reminder, then handover to staff. STOP ends all messages.
+- Safe updates to the TMS, and a timeline for each shipment.
+- A console with live chats, human takeover and metrics.
 
-**TMS integration**
-- The NDR feed is paginated, with 50 records per page.
-- Webhooks are available but can occasionally drop events, so periodic polling is also necessary.
-- The API has a limit of 30 requests per minute per key.
-- The TMS can return HTTP 500 errors and may respond slowly.
-- TMS write operations support an `Idempotency-Key` header to prevent duplicate operations when requests are retried. Without it, the TMS does not deduplicate: last quarter a vendor's retry put the same shipment in a courier's run twice.
-- A pincode validation endpoint is available.
-- Rescheduling must not create duplicate courier runs.
+**Not in scope**
 
-**Customer communication**
-- Required languages are English, Hindi, Hinglish (Roman script), and Tamil.
-- Customers can request a new delivery slot, correct their address, or switch COD to prepaid.
-- Prepaid conversion is handled through a payment link generated by the TMS.
-- Address corrections require a house number, landmark, and pincode.
-- Customers who do not respond should receive only one reminder before the case is handed to the operations team.
-- STOP requests must trigger the opt-out endpoint and prevent future messages.
-- Some customers are abusive. The NDR desk ends these conversations politely.
+- Replacing the TMS, the courier or the operations team.
+- Sending the chat link by SMS or WhatsApp. The pilot uses web chat.
+- Staff login and roles. The pilot must hold sandbox data only.
+- Refunds, discounts or free delivery. The assistant never promises them.
 
-**Business rules**
-- Reattempts can be scheduled from today through the next three days.
-- Sundays are not valid reattempt days.
-- Available delivery slots are morning, afternoon, and evening.
-- The system must not promise refunds, discounts, or free delivery.
-- If a customer insists they never ordered the shipment, the case should be marked for RTO after the required clarification.
+## 6. Main Constraints
 
-**Findings from testing the TMS sandbox (23 and 24 December 2026)**
+- The TMS allows 30 requests a minute, is sometimes slow, and failed about 1 in 10 reads in our tests.
+- The TMS accepts a second booking, even after a return. Our system must prevent double bookings.
+- An address change or online payment does not book a delivery. A slot must be booked too.
+- Reattempts are possible from today to 3 days ahead, never on Sundays.
+- Phone numbers and addresses must not reach the AI provider or the logs.
 
-| Finding | Consequence |
+## 7. Risks
+
+| Risk | What we do about it |
 |---|---|
-| About 10% of read requests returned HTTP 500 | Every call needs retries |
-| A second reattempt sent with a new key is accepted, even after an RTO | The TMS does not prevent double-booking, so our system must |
-| Repeating a request with the same key, even five times at once, creates one booking | A write is safe to retry only if its key is saved before sending |
-| An address correction or prepaid switch does not schedule a delivery | A delivery slot must be booked as well |
-| After an opt-out, the TMS refuses reattempts and RTOs | An agreed resolution must be written before the opt-out |
-| Pages shift as NDRs close, and the feed has no cursor or time filter | One scan can miss records, so scans must repeat |
-| A slot earlier the same day is accepted | Slot times must be checked before booking |
-| The pincode endpoint does not return a city | A corrected address keeps its current city unless the customer gives one |
+| Lost webhooks or missed NDRs | Repeated scans of the whole feed |
+| Double bookings | One booking per NDR, and the same idempotency key for every retry |
+| TMS failures | Retries with growing waits, then handover to staff |
+| The AI misunderstands a customer | Fixed rules decide, and nothing is booked without a clear yes |
+| Customer data reaches the AI provider | Text is filtered first. An unusually written address could still pass |
+| Voice recordings cannot be filtered | Demo only, with a warning before every recording |
+| Messages after STOP | The number is blocked at once, before the TMS is told |
+| The console is public and has no login | Sandbox data only. Must be decided again before real use |
+| Test results look too good | The AI instructions were improved on the same cases. Expect lower scores with real customers |
 
-The full contract is in `docs/tms-api-notes.md`.
+## 8. Main Open Questions
 
-**Findings from the supplied data**
-
-The 2,000 supplied NDR events are all COD:
-
-| Failure reason | NDRs | Share |
-|---|---:|---:|
-| Customer not reachable | 757 | 38% |
-| Address issue | 462 | 23% |
-| Future delivery requested | 270 | 14% |
-| Customer refused | 266 | 13% |
-| COD not ready | 245 | 12% |
-
-- 613 NDRs (31%) have no preferred language, and none are marked as Hinglish, although the NDR desk says half of customers in the north use it. The language must be detected from the reply.
-- 1,015 NDRs (51%) are already second attempts.
-- In the 300 sample conversations, the most common outcomes are a reattempt (97), an address correction (55), and a switch to prepaid (31). In 11 of the 55 address corrections, the first pincode given is invalid.
-
-**Privacy**
-- Customer phone numbers and addresses must not be exposed to third-party AI providers or their logs.
-
-## 6. Risks Identified
-
-| Risk | Potential Impact |
-|---|---|
-| Dropped webhooks | NDR events could be missed without polling. |
-| TMS downtime or slow responses | Customer resolutions may not be reflected in the courier system on time. |
-| Duplicate events | The same NDR could accidentally trigger multiple workflows. |
-| Duplicate TMS writes | Retried rescheduling requests could create duplicate courier runs without correct idempotency handling. |
-| Invalid customer information | Address changes may be rejected or result in another failed delivery. |
-| AI misunderstanding | Incorrect interpretation could lead to an unsuitable resolution. |
-| Privacy violations | Customer information could be exposed through external AI services or logs. |
-| Missed opt-outs | Messaging customers after STOP would violate the client's requirement. |
-| AI provider data retention | The chosen AI provider, Sarvam, keeps data indefinitely by default. "No retention" must be selected in its settings. |
-| Access without login | The console shows customer data and can change shipments, so it must not be placed on a public address without access protection. |
-| Unknown delivery result | The TMS has not shown a status for a delivered parcel. Rescues, reattempt success and money saved stay "not known yet" until the TMS team names it. |
-
-## 7. Scope Boundaries Discovered
-
-The problem is specifically about rescuing shipments after a failed delivery attempt.
-
-The initial solution is expected to focus on NDR ingestion, customer outreach, resolution of delivery-related issues, TMS updates, and operational visibility.
-
-It is not intended to replace the TMS, courier infrastructure, or the existing operations team. Human takeover remains necessary for cases that cannot be safely resolved automatically.
-
-## 8. Questions and Decisions
-
-**Answered since the initial discovery**
-
-| Question | Answer |
-|---|---|
-| Which customer channel will be used first? | Web chat. The pilot has no SMS or WhatsApp yet, so the chat link is not sent to customers automatically. |
-| What are the TMS authentication and API contracts? | Confirmed against the sandbox and recorded in `docs/tms-api-notes.md`. |
-| How is the result of a timed-out write determined? | Read the shipment again, then retry with the same key if the change is not there. |
-| What if an NDR is already delivered, returned or otherwise closed? | Nothing is written, and the case goes to operations. |
-
-**Working decisions for the pilot**
-
-These were made by the project team and should be confirmed with the client.
-
-- A customer who no longer wants the order is marked for RTO after one confirmation.
-- A change to a booked slot goes to operations, to avoid double-booking.
-- A customer who does not reply gets one reminder after 45 minutes. The case goes to operations at 90 minutes.
-- STOP is confirmed once, then nothing more is sent.
-- Off-topic messages are steered back to the delivery.
-- There are no quiet hours.
-- Customers without a known language are first contacted in English, then answered in the language they use.
-
-**Still open**
-
-- When does each delivery slot end? The system assumes 12:00, 16:00 and 20:00 IST.
-- Which channel will deliver the chat link to customers in production?
-- Does the TMS report whether a prepaid link was paid, or whether a reattempt was delivered? No such signal has been found. Without it, rescues, reattempt success and the RTO rate cannot be measured from the TMS alone.
-- What are the format and signature of webhook events?
-- What are the service-level and availability requirements for the customer channel?
-- What does one chat handled by an operator cost? The cost per rescue is incomplete without it.
-- Should the console have a login? The brief does not ask for one and the pilot has none.
+- Which TMS status means "delivered", and which means "paid"?
+- Which channel will send the chat link to customers?
+- When does each delivery slot end? We assume 12:00, 16:00 and 20:00 IST.
 - How long may customer messages be kept?
-
-## 9. Discovery Conclusion
-
-The discovery phase indicates that Dellivery's NDR problem is not simply a customer communication problem. It is also a workflow coordination and system reliability problem.
-
-A successful solution must reach customers quickly, understand their delivery issues, apply the client's business rules, and reliably communicate the resolution back to the TMS.
-
-Testing the TMS confirmed this. It accepts double bookings and bookings after an RTO, so these safeguards must be built into the rescue system itself.
-
-Automation should reduce manual workload without removing operational oversight or compromising customer privacy.
-

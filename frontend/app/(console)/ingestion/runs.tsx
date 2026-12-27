@@ -14,7 +14,7 @@ const COLUMNS = [
   { name: "Read", right: true },
   { name: "New", right: true },
   { name: "Already stored", right: true },
-  { name: "Quarantined", right: true },
+  { name: "Data issues", right: true },
 ];
 
 const RESULTS: Record<string, { label: string; tone: "good" | "warn" | "bad" | "busy" }> = {
@@ -32,10 +32,10 @@ export function Runs() {
     <>
       <dl className="mt-6 flex flex-wrap gap-x-12 gap-y-4">
         <Figure label="NDRs stored" value={status.ndrs} />
-        <Figure label="In quarantine" value={status.quarantined} />
+        <Figure label="Data issues" value={status.quarantined} />
       </dl>
       {status.recent_runs.length === 0 ? (
-        <Empty title="No runs yet">The first scan starts when the backend starts.</Empty>
+        <Empty title="No runs yet">The first scan starts by itself.</Empty>
       ) : (
         <Table label="Latest 10 runs" columns={COLUMNS} dimmed={!!problem}>
           {status.recent_runs.map((run) => (
@@ -43,7 +43,9 @@ export function Runs() {
           ))}
         </Table>
       )}
-      <p className="mt-3 text-sm text-muted">Latest 10 runs. This table updates by itself.</p>
+      <p className="mt-3 text-sm text-muted">
+        Latest 10 runs. This table updates by itself.
+      </p>
     </>
   );
 }
@@ -52,7 +54,7 @@ function Figure({ label, value }: { label: string; value: number }) {
   return (
     <div className="flex flex-col-reverse">
       <dt className="text-sm text-muted">{label}</dt>
-      <dd className="text-4xl font-semibold tracking-tight tabular-nums">{value.toLocaleString("en-IN")}</dd>
+      <dd className="text-2xl font-semibold tracking-tight tabular-nums">{value.toLocaleString("en-IN")}</dd>
     </div>
   );
 }

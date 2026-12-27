@@ -87,6 +87,8 @@ async def choose_resolution(
             raise NotAllowed(problem)
         if isinstance(choice, PayOnline) and ndr.payment_mode != "COD":
             raise NotAllowed("not_cash_on_delivery")
+        if isinstance(choice, CorrectAddress) and not choice.landmark and choice.line1 != ndr.address_line1:
+            raise NotAllowed("landmark_required")
 
         case.resolution = wanted
         case.status = "writing"
@@ -215,7 +217,7 @@ def _operations(choice: Resolution, ndr: NDREvent) -> list[tuple[str, dict[str, 
     if isinstance(choice, CorrectAddress):
         address = {
             "line1": choice.line1,
-            "landmark": choice.landmark,
+            **({"landmark": choice.landmark} if choice.landmark else {}),
             "city": choice.city or ndr.city,
             "pincode": choice.pincode,
         }

@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { FIELD as INPUT, BUTTON } from "@/components/ui";
 import { ApiError, request, type SlotDay } from "@/lib/api";
 import { day, explain, RESOLUTIONS } from "@/lib/labels";
 import { useApi } from "@/lib/use-api";
 
-const FIELD = "mt-1 w-full rounded-md border border-line bg-surface px-3 py-2";
+const FIELD = `mt-1 ${INPUT}`;
 
 export function ChoiceForm({ ndrId, onSaved }: { ndrId: string; onSaved: () => void }) {
   const [type, setType] = useState("reschedule");
@@ -44,7 +45,7 @@ export function ChoiceForm({ ndrId, onSaved }: { ndrId: string; onSaved: () => v
           {Object.entries(RESOLUTIONS).map(([value, label]) => (
             <label
               key={value}
-              className="flex cursor-pointer items-center gap-2.5 rounded-md border border-line px-3 py-2.5 has-checked:border-accent has-checked:bg-accent-soft"
+              className="flex cursor-pointer items-center gap-2.5 rounded border border-line px-3 py-2.5 has-checked:border-accent has-checked:bg-accent-soft"
             >
               <input
                 type="radio"
@@ -116,7 +117,7 @@ export function ChoiceForm({ ndrId, onSaved }: { ndrId: string; onSaved: () => v
       <button
         type="submit"
         disabled={saving || (!returning && !days)}
-        className="rounded-md bg-accent px-4 py-2.5 font-medium text-white hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+        className={BUTTON}
       >
         {saving ? "Saving…" : "Save and write to TMS"}
       </button>

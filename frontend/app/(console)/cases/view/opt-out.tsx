@@ -1,5 +1,6 @@
 "use client";
 
+import { QUIET_BUTTON } from "@/components/ui";
 import { useState } from "react";
 import { request } from "@/lib/api";
 
@@ -24,8 +25,7 @@ export function OptOut({ ndrId, done, onSaved }: { ndrId: string; done: boolean;
   }
 
   if (done) return null;
-  const button = "rounded-md border border-line px-3 py-2 hover:border-accent disabled:opacity-50";
-  return (
+    return (
     <section>
       <h2 className="font-semibold">Customer said STOP</h2>
       <p className="mt-1 text-muted">
@@ -35,15 +35,15 @@ export function OptOut({ ndrId, done, onSaved }: { ndrId: string; done: boolean;
       <div className="mt-3 flex gap-2">
         {asking ? (
           <>
-            <button type="button" onClick={stop} disabled={saving} className={`${button} font-medium text-bad`}>
+            <button type="button" onClick={stop} disabled={saving} className={`${QUIET_BUTTON} font-medium text-bad`}>
               {saving ? "Saving…" : "Yes, opt out for good"}
             </button>
-            <button type="button" onClick={() => setAsking(false)} disabled={saving} className={button}>
+            <button type="button" onClick={() => setAsking(false)} disabled={saving} className={QUIET_BUTTON}>
               Cancel
             </button>
           </>
         ) : (
-          <button type="button" onClick={() => setAsking(true)} className={button}>
+          <button type="button" onClick={() => setAsking(true)} className={QUIET_BUTTON}>
             Opt out
           </button>
         )}

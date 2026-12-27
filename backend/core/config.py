@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     # The TMS documents no status for a delivered parcel, so none is assumed. Comma separated.
     tms_delivered_statuses: str = ""
     human_cost_per_chat_inr: Decimal | None = Field(default=None, ge=0)  # staff cost of one taken-over chat
+    eval_endpoints: bool = False  # the test hooks in api/evaluation. Off unless a test needs them.
+    # Only on a server. See core/door.py.
+    frontend_origins: str = ""  # addresses of the console and chat page. Comma separated.
 
     @classmethod
     def load(cls) -> Self:
@@ -67,6 +70,10 @@ class Settings(BaseSettings):
     @property
     def delivered_statuses(self) -> frozenset[str]:
         return frozenset(part.strip() for part in self.tms_delivered_statuses.split(",") if part.strip())
+
+    @property
+    def origins(self) -> frozenset[str]:
+        return frozenset(part.strip() for part in self.frontend_origins.split(",") if part.strip())
 
     @field_validator("sarvam_api_key", "human_cost_per_chat_inr", mode="before")
     @classmethod

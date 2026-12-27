@@ -8,6 +8,8 @@ export const REASONS: Record<string, string> = {
   COD_NOT_READY: "Cash not ready",
 };
 
+export const LANGUAGES: Record<string, string> = { en: "English", hi: "Hindi", hinglish: "Hinglish", ta: "Tamil" };
+
 export const RESOLUTIONS: Record<string, string> = {
   reschedule: "New delivery slot",
   correct_address: "Corrected address",
@@ -41,6 +43,7 @@ const CODES: Record<string, string> = {
   change_requested: "The customer asked for something different after their first choice.",
   already_handled: "A choice was already recorded for this NDR, so there is no chat.",
   no_reply: "The customer did not reply, even after a reminder.",
+  left_for_team: "A colleague had this chat and left it for the team.",
   asked_for_person: "The customer asked to talk to a person.",
   abusive: "The customer was abusive, so the chat was ended politely.",
   name_needed: "Enter your name first, so that colleagues see who has the chat.",
@@ -53,6 +56,9 @@ const CODES: Record<string, string> = {
   tms_unavailable: "The TMS is not answering. Try again in a minute.",
   not_understood: "The bot could not understand the customer after three tries.",
   address_and_payment: "The customer wants to correct the address and pay online. One case can only hold one of these.",
+  landmark_required: "A new address needs a landmark.",
+  payment_problem: "The customer says they paid, cannot pay with the link, or wants to pay cash. Check the payment before you answer.",
+  unclear_stop: "The customer may want us to stop messaging them, but did not answer clearly.",
   stopped_before_saved: "The customer agreed to a choice and then said STOP, but the choice could not be saved.",
   shipment_not_open: "The shipment was already booked, returned or closed in the TMS.",
 };
@@ -69,7 +75,10 @@ export const INTENTS: Record<string, string> = {
   did_not_order: "Says they did not order",
   discount_or_refund: "Asks for money off",
   wants_human: "Wants a person",
+  change_language: "Asks for another language",
   stop_messages: "Said STOP",
+  question: "Asks a question",
+  small_talk: "Small talk",
   abusive: "Abusive",
   off_topic: "Off topic",
   unclear: "Not understood",
@@ -77,22 +86,40 @@ export const INTENTS: Record<string, string> = {
   no: "No",
 };
 
-/** One line of the audit log. */
+/** One line of the timeline. */
 export function describe({ event, detail }: { event: string; detail: Record<string, string> }): string {
   const operation = OPERATIONS[detail.operation] ?? detail.operation;
   switch (event) {
+    case "delivery_failed":
+      return `Delivery attempt ${detail.attempt} failed: ${REASONS[detail.reason] ?? detail.reason}`;
+    case "ndr_received":
+      return "NDR received from the TMS";
+    case "chat_opened":
+      return "First message sent";
+    case "reminder_sent":
+      return "Reminder sent";
+    case "message":
+      return detail.intent ? `Message: ${INTENTS[detail.intent] ?? detail.intent}` : "Message";
+    case "tms_requested":
+      return `TMS write saved: ${operation}`;
+    case "tms_cancelled":
+      return `TMS write not sent: ${operation}`;
+    case "status_seen":
+      return `Status first seen: ${detail.status}`;
     case "resolution_chosen":
       return `Choice recorded: ${RESOLUTIONS[detail.type] ?? detail.type}`;
     case "change_requested":
       return `Asked for a change: ${RESOLUTIONS[detail.type] ?? detail.type}`;
     case "opt_out_requested":
-      return "Customer said STOP";
+      return "Opt-out recorded";
     case "tms_confirmed":
       return `TMS confirmed: ${operation}${detail.how === "already_in_tms" ? " (was already in place)" : ""}`;
     case "tms_write_failed":
       return `TMS write failed: ${operation} (${detail.code})`;
     case "handed_to_operations":
-      return "Handed to operations";
+      return detail.reason ? `Handed to operations: ${explain(detail.reason)}` : "Handed to operations";
+    case "resumed":
+      return "Customer wrote after the silence, so the assistant answers again";
     case "taken_over":
       return detail.from === "operator" ? "Took the chat from a colleague" : "Took over the chat";
     case "released":

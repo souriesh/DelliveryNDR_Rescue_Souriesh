@@ -78,6 +78,7 @@ class FakeTMS:
             "payment_mode": "COD",
             "opted_out": False,
         }
+        self.served = ("4",)  # how the pincodes that we deliver to begin
         self.faults = {}
         self.replies = {}  # by idempotency key
         self.calls = []  # (action, key) for every write received
@@ -96,7 +97,12 @@ class FakeTMS:
             return httpx.Response(fault, json={"error": {"code": f"CODE_{fault}"}})
         if "/pincodes/" in request.url.path:
             return httpx.Response(
-                200, json={"pincode": action, "valid": action != "999998", "serviceable": action[0] == "4"}
+                200,
+                json={
+                    "pincode": action,
+                    "valid": action != "999998",
+                    "serviceable": action.startswith(self.served),
+                },
             )
         if request.method == "GET":
             return httpx.Response(200, json=self.state | {"timeline": []})

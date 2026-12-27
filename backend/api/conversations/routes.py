@@ -4,10 +4,12 @@ POST /conversations hands out a token, so it must not be reachable by customers.
 """
 
 import secrets
+from collections.abc import AsyncIterator
 from datetime import UTC, date, datetime
 from typing import Annotated, cast
 
 from fastapi import APIRouter, Header, HTTPException, Request
+from fastapi.responses import StreamingResponse
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -31,10 +33,13 @@ from api.conversations.schemas import (
     StartChat,
 )
 from api.ndrs.models import NDREvent
-from core.deps import Session, TenantId
+from core.db import Sessions
+from core.deps import Session, TenantId, get_sessions
+from core.live import BEAT, Changes, message, stream
 
 router = APIRouter(tags=["conversations"])
 Token = Annotated[str, Header(alias="X-Chat-Token", max_length=100)]
+CONTROLS = ("send", "write", "speak", "stop", "listen", "cancel", "start", "voice_note")
 MAX_WAITING = 20  # unanswered messages, so a script cannot fill the database
 
 
@@ -56,15 +61,44 @@ async def start_chat(body: StartChat, session: Session, tenant_id: TenantId) -> 
 
 @router.get("/chat")
 async def read_chat(token: Token, session: Session, tenant_id: TenantId) -> ChatOut:
-    return await _view(session, *await _find(session, tenant_id, token))
+    return await _view(session, *await find_chat(session, tenant_id, token))
+
+
+@router.get("/chat/live")
+async def follow_chat(token: Token, request: Request, tenant_id: TenantId) -> StreamingResponse:
+    """The chat now, and again each time it changes, for as long as the page is open."""
+    sessions, changes = get_sessions(request), cast(Changes, request.app.state.changes)
+    if changes.full:
+        raise HTTPException(503, "too_many_open_pages")
+    async with sessions() as session:  # not the shared one: that stays open as long as the response
+        await find_chat(session, tenant_id, token)
+    return stream(chat_events(changes, sessions, tenant_id, token))
+
+
+async def chat_events(changes: Changes, sessions: Sessions, tenant_id: str, token: str) -> AsyncIterator[str]:
+    last = ""
+    with changes.listen() as listener:
+        changed: set[str] | None = {"chats"}
+        while changed is not None:
+            if "chats" in changed:
+                async with sessions() as session:
+                    view = (
+                        await _view(session, *await find_chat(session, tenant_id, token))
+                    ).model_dump_json()
+                if view != last:
+                    last = view
+                    yield message(view)
+            elif not changed:
+                yield BEAT
+            changed = await listener.next()
 
 
 @router.post("/chat/messages", status_code=202)
 async def send_message(
     body: ChatMessage, token: Token, request: Request, session: Session, tenant_id: TenantId
 ) -> ChatOut:
-    """Save what the customer wrote or pressed. The answer appears in GET /chat."""
-    chat, ndr = await _find(session, tenant_id, token)
+    """Save what the customer wrote or pressed. The answer arrives through GET /chat/live."""
+    chat, ndr = await find_chat(session, tenant_id, token)
     if chat.stage == "stopped" or await is_opted_out(session, tenant_id, ndr.phone):
         raise HTTPException(409, "ended")
     waiting = await session.scalar(
@@ -79,7 +113,7 @@ async def send_message(
         Message(
             conversation_id=chat.id,
             sender="customer",
-            body=_as_text(body, chat.language),
+            body=_as_text(body, chat),
             action=action,
             handled=False,
             at=now,
@@ -93,7 +127,7 @@ async def send_message(
     return await _view(session, chat, ndr)
 
 
-async def _find(session: AsyncSession, tenant_id: str, token: str) -> tuple[Conversation, NDREvent]:
+async def find_chat(session: AsyncSession, tenant_id: str, token: str) -> tuple[Conversation, NDREvent]:
     row = (
         await session.execute(
             select(Conversation, NDREvent)
@@ -125,10 +159,13 @@ async def _view(session: AsyncSession, chat: Conversation, ndr: NDREvent) -> Cha
     form = None
     if asking and chat.stage == "asking":
         choices = ["reschedule", "correct_address", "pay_online", "no_longer_wants", "did_not_order", "human"]
-    if asking and chat.stage == "confirm":
+    if asking and chat.stage in ("confirm", "confirm_stop"):
         choices = ["yes", "no"]
-    if asking and chat.stage in ("slot", "address"):
+    if asking and chat.stage == "slot":
         choices = ["no", "human"]
+    if asking and chat.stage in ("address", "pincode"):
+        skip = ["skip"] if chat.stage == "pincode" and "pincode" in chat.draft else []
+        choices = [*skip, "keep_address", "no", "human"]
     if asking and chat.stage == "slot":
         slots = [
             SlotChoice(date=day, slot=slot, label=wording.when(day, slot.value, language))
@@ -146,17 +183,25 @@ async def _view(session: AsyncSession, chat: Conversation, ndr: NDREvent) -> Cha
         status=status,
         thinking=thinking and status == "bot",
         messages=[MessageOut(id=m.id, sender=m.sender, body=m.body, at=m.at) for m in messages],
-        choices=[Choice(value=value, label=wording.label(value, language)) for value in choices],
+        choices=[Choice(value=value, label=_label(value, chat)) for value in choices],
         slots=slots,
         address_form=form,
-        labels={key: wording.label(key, language) for key in ("send", "write")},
+        labels={key: wording.label(key, language) for key in CONTROLS},
+        voice=status != "ended" and chat.stage not in ("address", "pincode"),
     )
 
 
-def _as_text(body: ChatMessage, language: str) -> str:
+def _label(value: str, chat: Conversation) -> str:
+    """Next to a form there is no question that "No" could answer."""
+    leaves_form = value == "no" and chat.stage in ("slot", "address", "pincode")
+    return wording.label("something_else" if leaves_form else value, chat.language)
+
+
+def _as_text(body: ChatMessage, chat: Conversation) -> str:
     """How a pressed button looks in the chat."""
+    language = chat.language
     if isinstance(body, ChoiceMessage):
-        return wording.label(body.value, language)
+        return _label(body.value, chat)
     if isinstance(body, SlotMessage):
         return wording.when(body.date, body.slot.value, language)
     if isinstance(body, AddressMessage):

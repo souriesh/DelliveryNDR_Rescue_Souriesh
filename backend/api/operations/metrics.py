@@ -16,7 +16,7 @@ from api.conversations.models import Conversation, LLMCall, Message
 from api.ndrs.models import NDREvent
 from api.operations.models import ShipmentCheck
 from api.operations.outcomes import KNOWN_STATUSES, RETURNED, slot_end
-from api.operations.schemas import Metrics
+from api.operations.schemas import BrandResult, Metrics
 
 RTO_COST = (150, 200)  # INR per return in two-way freight, from the client brief
 CONTACT_TARGET = timedelta(minutes=30)
@@ -111,6 +111,7 @@ async def load_metrics(
         await session.execute(
             select(
                 NDREvent.awb,
+                NDREvent.brand,
                 NDREvent.cod_amount,
                 TMSOperation.kind,
                 TMSOperation.params,
@@ -159,6 +160,7 @@ async def load_metrics(
     returned |= {row.awb for row in confirmed if row.kind == "rto"}
 
     outcomes: Counter[str] = Counter()
+    by_brand: Counter[tuple[str, str]] = Counter()
     booked_value = rescued_value = Decimal(0)
     for row in confirmed:
         if row.kind != "reattempt":
@@ -167,17 +169,49 @@ async def load_metrics(
             row.params, failed_again=row.failed_again, status=row.status, delivered=delivered, now=now
         )
         outcomes[outcome] += 1
+        by_brand[row.brand, "booked"] += 1
+        by_brand[row.brand, outcome] += 1
         if outcome in ("upcoming", "awaiting_result"):
             booked_value += row.cod_amount
         if outcome == "delivered":
             rescued_value += row.cod_amount
 
     signal = bool(delivered)
+    received = await session.execute(
+        select(
+            NDREvent.brand, func.count(NDREvent.id), func.count(Conversation.id), func.count(first_reply.c.at)
+        )
+        .outerjoin(Conversation, Conversation.ndr_event_id == NDREvent.id)
+        .outerjoin(first_reply, first_reply.c.conversation_id == Conversation.id)
+        .where(NDREvent.tenant_id == tenant_id)
+        .group_by(NDREvent.brand)
+        .order_by(NDREvent.brand)
+    )
+    came_back = await session.execute(
+        select(NDREvent.brand, func.count(NDREvent.awb.distinct()))
+        .where(NDREvent.tenant_id == tenant_id, NDREvent.awb.in_(returned))
+        .group_by(NDREvent.brand)
+    )
+    returned_by_brand = {brand: number for brand, number in came_back}
+    brands = [
+        BrandResult(
+            brand=brand,
+            ndrs=total,
+            conversations=chats,
+            replied=answered,
+            booked=by_brand[brand, "booked"],
+            delivered=by_brand[brand, "delivered"] if signal else None,
+            failed=by_brand[brand, "failed"],
+            returned=returned_by_brand.get(brand, 0),
+        )
+        for brand, total, chats, answered in received
+    ]
     rescued, booked = outcomes["delivered"], outcomes.total()
     with_person = sum(row.person for row in confirmed)
     human_cost = None if human_cost_per_chat is None else human_cost_per_chat * (human_chats or 0)
     cost = ai_cost + (human_cost or 0)
     return Metrics(
+        brands=brands,
         ndrs=ndrs,
         shipments=shipments,
         conversations=conversations,

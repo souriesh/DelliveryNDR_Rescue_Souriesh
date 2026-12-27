@@ -19,6 +19,8 @@ class Conversation(Base):
     ndr_event_id: Mapped[int] = mapped_column(ForeignKey("ndr_events.id"), unique=True)
     token: Mapped[str] = mapped_column(Text, unique=True)  # opens the chat, so treat it like a password
     language: Mapped[str] = mapped_column(Text)
+    # The customer asked for this language, so what they write in no longer changes it.
+    language_chosen: Mapped[bool] = mapped_column(server_default="false")
     # asking, address, slot or confirm: waiting for the customer. writing: waiting for the TMS.
     # done: finished. stopped: STOP. team: handed to operations, so the bot stays silent.
     stage: Mapped[str] = mapped_column(Text)

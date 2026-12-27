@@ -3,3 +3,6 @@
 .DS_Store
 __pycache__/
 .venv/
+.terraform/
+*.tfstate*
+*.tfvars

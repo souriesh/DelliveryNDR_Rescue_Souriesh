@@ -46,9 +46,15 @@ class Poller:
         self._last_total = 0
         self._next_full = clock()
         self._wake = asyncio.Event()
+        self._quick = False  # the next run only needs the newest page
 
     def nudge(self) -> None:
-        """Check for new NDRs soon, instead of at the next scheduled time."""
+        """Look again soon, instead of at the next scheduled time."""
+        self._wake.set()
+
+    def check_now(self, *, quick: bool = False) -> None:
+        """The same, for someone who is waiting. `quick` reads only the end, where new NDRs appear."""
+        self._quick = quick
         self._wake.set()
 
     async def run_forever(self) -> None:
@@ -63,7 +69,8 @@ class Poller:
 
     async def run_once(self) -> None:
         """Run a full scan if one is due, otherwise a tail check. Never raises, so polling never stops."""
-        full_due = self._clock() >= self._next_full
+        quick, self._quick = self._quick and self._last_total > 0, False
+        full_due = self._clock() >= self._next_full and not quick
         started = self._clock()
         try:
             succeeded = await (self.full_scan() if full_due else self.tail_check())

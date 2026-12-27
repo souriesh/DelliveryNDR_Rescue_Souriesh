@@ -36,6 +36,8 @@ class ChoiceMessage(Request):
         "human",
         "yes",
         "no",
+        "skip",
+        "keep_address",
     ]
 
 
@@ -94,4 +96,5 @@ class ChatOut(BaseModel):
     choices: list[Choice]
     slots: list[SlotChoice]
     address_form: AddressForm | None
+    voice: bool  # whether they may speak. Not while we ask for an address.
     labels: dict[str, str]

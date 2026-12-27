@@ -1,0 +1,51 @@
+# One address for everything. HTTPS certificates are obtained and renewed automatically.
+#   /api/eval/...            the client's test hooks, passed on unchanged
+#   /api/...                 the backend, without the /api
+#   /ndrs/webhook, /health   the backend, for the TMS and for checks
+#   anything else            the console and the customer chat (plain files)
+{$SITE_ADDRESS} {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+	@voice path /api/chat/voice
+	request_body @voice {
+		max_size 1MB
+	}
+	@other not path /api/chat/voice
+	request_body @other {
+		max_size 100KB
+	}
+
+	# The backend decides which web pages may call it: backend/core/door.py
+	@unchanged path /api/eval/* /ndrs/webhook /health
+	@api path /api/*
+	route {
+		handle @unchanged {
+			reverse_proxy backend:8000
+		}
+		handle @api {
+			uri strip_prefix /api
+			reverse_proxy backend:8000
+		}
+		handle {
+			root * /srv
+			encode gzip
+			@hashed path /_next/static/*
+			@fresh not path /_next/static/*
+			header @fresh Cache-Control "no-cache"
+			header @hashed Cache-Control "public, max-age=31536000, immutable"
+			try_files {path} {path}.html
+			file_server
+		}
+	}
+	handle_errors 404 {
+		root * /srv
+		rewrite * /404.html
+		file_server
+	}
+}

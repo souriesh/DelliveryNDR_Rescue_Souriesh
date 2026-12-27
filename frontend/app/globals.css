@@ -1,35 +1,39 @@
 @import "tailwindcss";
 
 :root {
-  color-scheme: light dark;
-  --background: light-dark(#ffffff, #0d1117);
-  --surface: light-dark(#ffffff, #141a22);
-  --foreground: light-dark(#14181f, #e8ebef);
-  --muted: light-dark(#5a6472, #98a3b1);
-  --line: light-dark(#dde1e7, #2a323d);
-  --band: light-dark(#16233b, #101a2c);
-  --accent: #2563d9;
-  --accent-strong: light-dark(#1a4fb8, #6ea0ff);
-  --accent-soft: light-dark(#e6eefc, #1a2b4d);
-  --good: light-dark(#17693a, #6fd195);
-  --good-soft: light-dark(#e3f4e9, #14301f);
-  --warn: light-dark(#8f5200, #f0b45b);
-  --warn-soft: light-dark(#fdf0d9, #38290f);
-  --bad: light-dark(#b3261e, #ff938a);
-  --bad-soft: light-dark(#fdeceb, #3a1816);
-  --human: light-dark(#6a35b8, #c9acf7);
-  --human-soft: light-dark(#f0e9fb, #2b1f43);
+  color-scheme: light;
+  --background: #ffffff;
+  --side: #f7f8f9;
+  --soft: #f1f2f4;
+  --foreground: #172b4d;
+  --muted: #505f79;
+  --line: #dcdfe4;
+  --field: #8590a2;
+  --accent: #0c66e4;
+  --accent-strong: #0055cc;
+  --accent-soft: #e9f2ff;
+  --good: #216e4e;
+  --good-soft: #dcfff1;
+  --warn: #7f5f01;
+  --warn-soft: #fff7d6;
+  --bad: #ae2a19;
+  --bad-soft: #ffeceb;
+  --human: #5e4db2;
+  --human-soft: #f3f0ff;
+  /* Chats only. */
+  --chat: #efeae2;
+  --chat-ours: #d9fdd3;
+  --chat-green: #007a64;
 }
 
 @theme inline {
   --color-background: var(--background);
-  --color-surface: var(--surface);
+  --color-side: var(--side);
+  --color-soft: var(--soft);
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
   --color-line: var(--line);
-  --color-band: var(--band);
-  --color-band-ink: #ffffff;
-  --color-band-muted: #b4c0d4;
+  --color-field: var(--field);
   --color-accent: var(--accent);
   --color-accent-strong: var(--accent-strong);
   --color-accent-soft: var(--accent-soft);
@@ -41,17 +45,25 @@
   --color-bad-soft: var(--bad-soft);
   --color-human: var(--human);
   --color-human-soft: var(--human-soft);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-chat: var(--chat);
+  --color-chat-ours: var(--chat-ours);
+  --color-chat-green: var(--chat-green);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+@utility scrollbar-none {
+  scrollbar-width: none;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
 }
 
-button:not(:disabled) {
+button:not(:disabled),
+summary {
   cursor: pointer;
 }
 
@@ -60,6 +72,33 @@ button:not(:disabled) {
   outline-offset: 2px;
 }
 
-.bg-band :focus-visible {
-  outline-color: #ffffff;
+/* The rounded box around it shows the focus instead. */
+.composer :is(input, textarea):focus-visible {
+  outline: none;
+}
+
+.composer:has(input:focus-visible, textarea:focus-visible) {
+  outline: 2px solid var(--chat-green);
+}
+
+@keyframes typing {
+  0%,
+  60%,
+  100% {
+    transform: none;
+    opacity: 0.4;
+  }
+  30% {
+    transform: translateY(-3px);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

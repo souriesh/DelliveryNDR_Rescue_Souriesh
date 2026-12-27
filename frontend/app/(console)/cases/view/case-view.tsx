@@ -1,30 +1,23 @@
 "use client";
 
-import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
-import { ChoiceForm } from "@/app/(console)/cases/[ndrId]/choice-form";
-import { CustomerChat } from "@/app/(console)/cases/[ndrId]/customer-chat";
-import { OptOut } from "@/app/(console)/cases/[ndrId]/opt-out";
+import { useSearchParams } from "next/navigation";
+import { ChoiceForm } from "@/app/(console)/cases/view/choice-form";
+import { CustomerChat } from "@/app/(console)/cases/view/customer-chat";
+import { OptOut } from "@/app/(console)/cases/view/opt-out";
 import { CaseStatus } from "@/app/(console)/cases/case-status";
 import { DateTime } from "@/components/time";
+import { Timeline } from "@/components/timeline";
 import { Empty, Tag } from "@/components/ui";
 import type { RescueCase } from "@/lib/api";
-import { day, describe, explain, OPERATIONS, REASONS, RESOLUTIONS } from "@/lib/labels";
-import { useApi } from "@/lib/use-api";
+import { day, explain, OPERATIONS, REASONS, RESOLUTIONS } from "@/lib/labels";
+import { useLive } from "@/lib/use-api";
 
 const TONES = { pending: "busy", succeeded: "good", failed: "bad", cancelled: "warn" } as const;
 const WORDS = { pending: "Sending", succeeded: "Confirmed", failed: "Failed", cancelled: "Not sent" } as const;
 
 export function CaseView() {
-  const { ndrId } = useParams<{ ndrId: string }>();
-  const [tick, setTick] = useState(0);
-  const { data: item, failed } = useApi<RescueCase>(`/cases/${encodeURIComponent(ndrId)}`, tick);
-  const reload = () => setTick((old) => old + 1);
-
-  useEffect(() => {
-    const timer = setInterval(() => !document.hidden && setTick((old) => old + 1), 2000);
-    return () => clearInterval(timer);
-  }, []);
+  const ndrId = useSearchParams().get("ndr") ?? "";
+  const { data: item, failed, reload } = useLive<RescueCase>(`/cases/${encodeURIComponent(ndrId)}`, "chats");
 
   if (!item) {
     return failed ? (
@@ -52,13 +45,13 @@ export function CaseView() {
           </p>
         )}
         {item.handoff_reason && (
-          <p className="mt-4 rounded-md bg-bad-soft px-4 py-3 text-sm">
+          <p className="mt-4 rounded-lg bg-bad-soft px-4 py-3 text-sm">
             <strong className="font-semibold text-bad">Operations must follow up.</strong>{" "}
             {explain(item.handoff_reason)}
           </p>
         )}
         {item.next_try_at && (
-          <p className="mt-4 rounded-md bg-warn-soft px-4 py-3 text-sm">
+          <p className="mt-4 rounded-lg bg-warn-soft px-4 py-3 text-sm">
             <strong className="font-semibold text-warn">The TMS is not answering.</strong> Trying again at{" "}
             <DateTime value={item.next_try_at} />.
           </p>
@@ -93,21 +86,10 @@ export function CaseView() {
             ))}
           </ol>
         </section>
-        {item.history.length > 0 && (
-          <section>
-            <h2 className="font-semibold">History</h2>
-            <ol className="mt-2 divide-y divide-line">
-              {item.history.map((event, index) => (
-                <li key={index} className="flex justify-between gap-4 py-2">
-                  <span>{describe(event)}</span>
-                  <span className="text-muted">
-                    <DateTime value={event.at} />
-                  </span>
-                </li>
-              ))}
-            </ol>
-          </section>
-        )}
+        <section>
+          <h2 className="mb-2 font-semibold">Shipment timeline</h2>
+          <Timeline key={item.awb} awb={item.awb} ndrId={item.ndr_id} />
+        </section>
         <OptOut ndrId={item.ndr_id} done={item.operations.some(({ kind }) => kind === "opt_out")} onSaved={reload} />
       </div>
     </div>

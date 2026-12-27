@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { ConversationView } from "@/app/(console)/conversations/[ndrId]/conversation-view";
+import { ConversationView } from "@/app/(console)/conversations/view/conversation-view";
 
 export const metadata: Metadata = { title: "Conversation" };
 

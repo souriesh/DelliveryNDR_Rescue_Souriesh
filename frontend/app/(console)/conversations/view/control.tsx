@@ -9,10 +9,10 @@ import { explain } from "@/lib/labels";
 import { useOperatorName } from "@/lib/operator";
 
 const LOOKS = {
-  assistant: "bg-accent-soft",
+  assistant: "",
   waiting: "bg-bad-soft",
   operator: "bg-human-soft",
-  off: "bg-line/40",
+  off: "bg-side",
 };
 
 /** Who has the chat, and the buttons to change that. The backend decides whether a change is allowed. */
@@ -39,7 +39,7 @@ export function Control({ chat, mine, onChange }: { chat: Conversation; mine: bo
   const canTake = chat.status !== "opted_out" && !mine;
 
   return (
-    <div className={`border-b border-line px-4 py-3 text-sm sm:px-6 ${LOOKS[chat.agent]}`}>
+    <div className={`border-b border-line px-3 py-2 text-sm sm:px-4 ${LOOKS[chat.agent]}`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="min-w-52 flex-1">{sentence(chat, mine)}</p>
         <div className="flex flex-wrap gap-2">
@@ -104,8 +104,8 @@ function sentence(chat: Conversation, mine: boolean): React.ReactNode {
           <strong className="font-semibold text-human">
             {mine ? "You have this chat." : `${chat.owner} has this chat.`}
           </strong>{" "}
-          The assistant is silent{chat.owned_since && " since "}
-          {chat.owned_since && <RelativeTime value={chat.owned_since} />}.
+          The assistant is silent{chat.owned_since && " for "}
+          {chat.owned_since && <RelativeTime short value={chat.owned_since} />}.
         </>
       );
   }

@@ -15,7 +15,7 @@ from urllib.parse import quote
 import httpx
 from pydantic import BaseModel, SecretStr, ValidationError
 
-from integrations.tms.models import NDRPage, Pincode, Shipment, ShipmentState, Slot
+from integrations.tms.models import NDRPage, Pincode, Shipment, ShipmentState, Slot, TestNDR
 from integrations.tms.rate_limit import PausedTooLong, RateLimiter
 
 log = logging.getLogger(__name__)
@@ -97,6 +97,9 @@ class TMSClient:
         return self
 
     async def __aexit__(self, *_: object) -> None:
+        await self.aclose()
+
+    async def aclose(self) -> None:
         await self._http.aclose()
 
     # Reads
@@ -104,6 +107,10 @@ class TMSClient:
     async def list_ndrs(self, *, status: str = "open", page: int = 1, per_page: int = 50) -> NDRPage:
         params = {"status": status, "page": page, "per_page": per_page}
         return await self._request("GET", "/v1/ndr", NDRPage, params=params, background=True)
+
+    async def find_ndrs(self, awb: str) -> NDRPage:
+        """Every NDR of one shipment, open or closed. Only here does each record carry a `status`."""
+        return await self._request("GET", "/v1/ndr", NDRPage, params={"awb": awb, "per_page": 50})
 
     async def get_shipment(self, awb: str, *, background: bool = False) -> Shipment:
         path = f"/v1/shipments/{quote(awb, safe='')}"
@@ -113,6 +120,11 @@ class TMSClient:
 
     async def check_pincode(self, pincode: str) -> Pincode:
         return await self._request("GET", f"/v1/pincodes/{quote(pincode, safe='')}", Pincode)
+
+    async def create_test_ndr(self, *, reason_code: str, language: str) -> str:
+        """Sandbox only. Returns the new NDR ID. A retry can create a second one, which does no harm."""
+        body = {"reason_code": reason_code, "language": language, "customer_name": "Test Customer"}
+        return (await self._request("POST", "/v1/sandbox/ndr", TestNDR, body=body)).ndr_id
 
     # Writes. The caller must save the idempotency key before calling, and use
     # it for one operation only: the TMS ignores the body of any repeated key.
@@ -124,9 +136,11 @@ class TMSClient:
         return await self._write(awb, "reattempt", body, idempotency_key)
 
     async def update_address(
-        self, awb: str, *, line1: str, landmark: str, city: str, pincode: str, idempotency_key: str
+        self, awb: str, *, line1: str, landmark: str | None, city: str, pincode: str, idempotency_key: str
     ) -> ShipmentState:
-        body = {"line1": line1, "landmark": landmark, "city": city, "pincode": pincode}
+        body = {"line1": line1, "city": city, "pincode": pincode}
+        if landmark:
+            body["landmark"] = landmark
         return await self._write(awb, "address", body, idempotency_key)
 
     async def switch_to_prepaid(self, awb: str, *, idempotency_key: str) -> ShipmentState:

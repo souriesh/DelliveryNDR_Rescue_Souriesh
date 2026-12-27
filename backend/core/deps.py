@@ -8,6 +8,7 @@ from fastapi import Depends, Header, HTTPException, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.db import Sessions
+from core.door import is_our_page
 
 
 def get_sessions(request: Request) -> Sessions:
@@ -25,9 +26,10 @@ def get_tenant_id(request: Request) -> str:
 
 def same_origin(request: Request) -> None:
     """Refuse changes that another website starts in the browser of someone using the console."""
-    if request.method not in ("GET", "HEAD") and request.headers.get("Sec-Fetch-Site", "same-origin") not in (
-        "same-origin",
-        "none",
+    if (
+        request.method not in ("GET", "HEAD")
+        and request.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none")
+        and not is_our_page(request)
     ):
         raise HTTPException(403, "cross_site_request")
 

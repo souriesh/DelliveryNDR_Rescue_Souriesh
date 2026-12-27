@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { request } from "@/lib/api";
+import { onNews, type Topic } from "@/lib/live";
 
 type State<T> = { path: string; data: T | null; failed: boolean };
 
@@ -22,13 +23,10 @@ export function useApi<T>(path: string, refreshKey: unknown) {
   return { data: state?.data ?? null, failed: state?.failed ?? false, loading: state?.path !== path };
 }
 
-/** The same, again every few seconds while the page is visible. Call reload after a change. */
-export function useLive<T>(path: string, everyMs: number) {
+/** The same, again whenever the backend says that this kind of data changed. Call reload after a change. */
+export function useLive<T>(path: string, topic: Topic | "both") {
   const [tick, setTick] = useState(0);
   const reload = useCallback(() => setTick((old) => old + 1), []);
-  useEffect(() => {
-    const timer = setInterval(() => !document.hidden && reload(), everyMs);
-    return () => clearInterval(timer);
-  }, [everyMs, reload]);
+  useEffect(() => onNews(topic, reload), [topic, reload]);
   return { ...useApi<T>(path, tick), reload };
 }

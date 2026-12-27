@@ -1,32 +1,24 @@
 "use client";
 
 import Link from "next/link";
-import { Empty, Tag } from "@/components/ui";
-import type { Metrics } from "@/lib/api";
-import { rupees } from "@/lib/labels";
+import { Empty, LINK, Table, Tag } from "@/components/ui";
+import { RelativeTime } from "@/components/time";
+import type { BrandResult, ConversationList, Metrics } from "@/lib/api";
+import { explain, rupees } from "@/lib/labels";
 import { useLive } from "@/lib/use-api";
 
 const UNKNOWN = "Not known yet";
 const LIMIT = 10; // the spend per rescued shipment that Ritu asked about, in rupees
 
 export function Overview() {
-  const { data: m, failed } = useLive<Metrics>("/operations/metrics", 15000);
+  const { data: m, failed } = useLive<Metrics>("/operations/metrics", "both");
   if (!m) return <Empty title={failed ? "The numbers could not be loaded" : "Loading the numbers…"} />;
 
   return (
     <div className="mt-6 space-y-10">
-      {m.waiting_for_person > 0 && (
-        <p className="rounded-md bg-bad-soft px-4 py-3 text-sm">
-          <strong className="font-semibold text-bad">
-            {m.waiting_for_person} {m.waiting_for_person === 1 ? "customer is" : "customers are"} waiting for a person.
-          </strong>{" "}
-          <Link href="/conversations?agent=waiting" className="underline underline-offset-2">
-            Open the queue
-          </Link>
-        </p>
-      )}
+      {m.waiting_for_person > 0 && <Queue total={m.waiting_for_person} />}
 
-      <section aria-label="Main numbers" className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line md:grid-cols-3 xl:grid-cols-6">
+      <section aria-label="Main numbers" className="grid grid-cols-2 gap-px overflow-hidden rounded border border-line bg-line md:grid-cols-3 xl:grid-cols-6">
         <Tile name="NDRs received" value={count(m.ndrs)} note={plural(m.shipments, "shipment")} />
         <Tile name="Chats opened" value={count(m.conversations)} note={`${plural(m.replied, "customer")} replied`} />
         <Tile name="Response rate" value={percent(m.response_rate)} note="Customers who replied" />
@@ -40,14 +32,9 @@ export function Overview() {
       </section>
 
       {!m.delivery_signal && (
-        <div className="rounded-md bg-warn-soft px-4 py-3 text-sm">
-          <strong className="font-semibold text-warn">The TMS has not told us when a parcel is delivered.</strong> Its
-          documentation names no such status, so rescues, success rate and money saved stay unknown instead of being
-          guessed. {m.checked > 0 && `Shipments read so far: ${count(m.checked)}. `}
-          {m.unknown_statuses.length > 0 && `New statuses seen: ${m.unknown_statuses.join(", ")}. `}
-          Once the TMS team names the status, set <code className="font-mono">TMS_DELIVERED_STATUSES</code> in the
-          backend.
-        </div>
+        <p className="rounded bg-warn-soft px-4 py-3 text-sm font-semibold text-warn">
+          The TMS has not told us when a parcel is delivered.
+        </p>
       )}
 
       <div className="grid items-start gap-x-12 gap-y-10 xl:grid-cols-2">
@@ -89,16 +76,96 @@ export function Overview() {
         </section>
       </div>
 
+      <Brands rows={m.brands} />
       <Money m={m} />
     </div>
   );
 }
 
+const QUEUE_COLUMNS = [{ name: "Customer" }, { name: "Brand" }, { name: "Why" }, { name: "Quiet for", right: true }];
+
+/** Who to help first: the chats that have been quiet longest. */
+function Queue({ total }: { total: number }) {
+  const { data } = useLive<ConversationList>("/operations/conversations?agent=waiting&order=oldest&limit=5", "chats");
+  return (
+    <section>
+      <div className="flex flex-wrap items-baseline justify-between gap-3">
+        <h2 className="font-semibold">Waiting for a person ({count(total)})</h2>
+        <Link href="/conversations?agent=waiting" className={`text-sm ${LINK}`}>
+          Open the queue
+        </Link>
+      </div>
+      <Table label="Waiting longest" columns={QUEUE_COLUMNS} dimmed={!data}>
+        {data?.items.map((chat) => (
+          <tr key={chat.ndr_id}>
+            <td className="whitespace-nowrap">
+              <Link href={`/conversations/view?ndr=${encodeURIComponent(chat.ndr_id)}`} className={LINK}>
+                {chat.customer_name || "No name"}
+              </Link>
+            </td>
+            <td className="whitespace-nowrap">{chat.brand}</td>
+            <td className="min-w-52">
+              {chat.handoff_reason ? explain(chat.handoff_reason) : "A colleague returned it to the queue."}
+            </td>
+            <td className="text-right">
+              <RelativeTime short value={chat.last_message_at} />
+            </td>
+          </tr>
+        ))}
+      </Table>
+    </section>
+  );
+}
+
+const BRAND_COLUMNS = [
+  { name: "Brand" },
+  { name: "NDRs", right: true },
+  { name: "Chats", right: true },
+  { name: "Replied", right: true },
+  { name: "Booked", right: true },
+  { name: "Delivered", right: true },
+  { name: "Failed again", right: true },
+  { name: "Returned", right: true },
+];
+
+function Brands({ rows }: { rows: BrandResult[] }) {
+  if (rows.length === 0) return null;
+  return (
+    <section>
+      <h2 className="font-semibold">Results by brand</h2>
+      <Table label="Results by brand" columns={BRAND_COLUMNS}>
+        {rows.map((row) => (
+          <tr key={row.brand}>
+            <td className="whitespace-nowrap">
+              <Link
+                href={`/ndrs?${new URLSearchParams({ brand: row.brand })}`}
+                className={LINK}
+              >
+                {row.brand}
+              </Link>
+            </td>
+            {[row.ndrs, row.conversations, row.replied, row.booked, row.delivered, row.failed, row.returned].map(
+              (value, index) => (
+                <td key={index} className={`text-right tabular-nums ${value ? "" : "text-muted"}`}>
+                  {value === null ? "–" : count(value)}
+                </td>
+              ),
+            )}
+          </tr>
+        ))}
+      </Table>
+      {rows[0].delivered === null && (
+        <p className="mt-2 text-xs text-muted">– means not known yet: the TMS has not named a delivered status.</p>
+      )}
+    </section>
+  );
+}
+
 function Tile({ name, value, note }: { name: string; value: string; note: string }) {
   return (
-    <div className="flex flex-col bg-surface px-4 py-4">
+    <div className="flex flex-col bg-background px-4 py-3.5">
       <h2 className="text-sm text-muted">{name}</h2>
-      <p className="mt-1 text-3xl font-semibold tracking-tight">{value}</p>
+      <p className="mt-1 text-2xl font-semibold tracking-tight">{value}</p>
       <p className="mt-1 text-xs text-muted">{note}</p>
     </div>
   );
@@ -152,7 +219,7 @@ function Money({ m }: { m: Metrics }) {
   const what = complete ? "Cost" : "AI cost";
   return (
     <section>
-      <h2 className="text-lg font-semibold tracking-tight">Is more than ₹{LIMIT} per rescued shipment justified?</h2>
+      <h2 className="text-lg font-semibold">Is more than ₹{LIMIT} per rescued shipment justified?</h2>
       <p className="mt-1.5 max-w-3xl text-sm text-muted">
         A return costs the brand {rupees(low, 0)} to {rupees(high, 0)} in freight (client brief). So ₹{LIMIT} pays for
         itself if at least 1 in {Math.floor(low / LIMIT)} rescued parcels would otherwise have come back. How many would

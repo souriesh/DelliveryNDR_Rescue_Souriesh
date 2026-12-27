@@ -9,7 +9,6 @@ const AGENTS = {
   off: { label: "Finished", tone: "plain" },
 } as const;
 
-export const STATUSES = { open: "Open", completed: "Completed", opted_out: "Opted out" } as const;
 export const AGENT_LABELS = AGENTS;
 
 /** Who answers the customer now. */

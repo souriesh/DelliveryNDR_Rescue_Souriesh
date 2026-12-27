@@ -18,7 +18,7 @@ const COLUMNS = [
   { name: "Last seen" },
 ];
 
-export function QuarantineTable() {
+export function IssueTable() {
   const { status } = useStatus();
   const run = status?.recent_runs[0];
   const { data, failed } = useApi<QuarantinedRecord[]>(
@@ -26,14 +26,14 @@ export function QuarantineTable() {
     `${run?.id} ${run?.status} ${status?.quarantined}`, // reload after each run
   );
 
-  if (!data) return <Empty title={failed ? "Quarantine could not be loaded" : "Loading quarantine…"} />;
+  if (!data) return <Empty title={failed ? "Data issues could not be loaded" : "Loading data issues…"} />;
   if (data.length === 0) {
-    return <Empty title="Nothing in quarantine">Every record read so far passed validation.</Empty>;
+    return <Empty title="No data issues">Every record read so far passed validation.</Empty>;
   }
 
   return (
     <>
-      <Table label="Quarantined records" columns={COLUMNS}>
+      <Table label="Records with data issues" columns={COLUMNS}>
         {data.map((record, index) => (
           <tr key={index}>
             <td className="font-mono">{record.ndr_id ?? <Missing />}</td>

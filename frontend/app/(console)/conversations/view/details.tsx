@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ChoiceForm } from "@/app/(console)/cases/[ndrId]/choice-form";
-import { OptOut } from "@/app/(console)/cases/[ndrId]/opt-out";
+import { ChoiceForm } from "@/app/(console)/cases/view/choice-form";
+import { OptOut } from "@/app/(console)/cases/view/opt-out";
 import { ResolutionStatus } from "@/app/(console)/conversations/chat-status";
 import { DateTime } from "@/components/time";
-import { QUIET_BUTTON, Tag } from "@/components/ui";
+import { Timeline } from "@/components/timeline";
+import { QUIET_BUTTON, Tag, LINK } from "@/components/ui";
 import { ApiError, type Conversation, send, type Shipment } from "@/lib/api";
-import { day, describe, explain, INTENTS, OPERATIONS, REASONS, RESOLUTIONS, rupees } from "@/lib/labels";
+import { day, explain, INTENTS, OPERATIONS, REASONS, RESOLUTIONS, rupees } from "@/lib/labels";
 
 const ACTIONS = {
   pending: { label: "Requested, not confirmed", tone: "busy" },
@@ -33,7 +34,7 @@ export function Details({ chat, mine, onChange }: { chat: Conversation; mine: bo
   const canSettle = mine && !chat.chosen && chat.status !== "opted_out";
 
   return (
-    <aside aria-label="Details" className="space-y-7 overflow-y-auto border-t border-line px-4 py-5 text-sm sm:px-6 xl:border-t-0">
+    <aside aria-label="Details" className="divide-y divide-line text-sm [&>section]:px-4 [&>section]:py-4">
       <Section title="Resolution">
         <ResolutionStatus chat={chat} />
         {chat.retrying_at && (
@@ -106,24 +107,13 @@ export function Details({ chat, mine, onChange }: { chat: Conversation; mine: bo
             ["Address on NDR", chat.address],
           ]}
         />
-        <Link href={`/cases/${chat.ndr_id}`} className="mt-3 inline-block text-accent-strong underline underline-offset-2">
+        <Link href={`/cases/view?ndr=${encodeURIComponent(chat.ndr_id)}`} className={`mt-3 inline-block ${LINK}`}>
           Open the case
         </Link>
       </Section>
 
-      <Section title="History">
-        {chat.history.length === 0 && <p className="text-muted">Nothing yet.</p>}
-        <ol className="divide-y divide-line">
-          {chat.history.map((entry, index) => (
-            <li key={index} className="py-2 first:pt-0">
-              {describe(entry)}
-              <p className="text-muted">
-                {entry.operator ?? (entry.actor === "customer" ? "Customer" : entry.actor === "system" ? "System" : "Console")}{" "}
-                · <DateTime value={entry.at} />
-              </p>
-            </li>
-          ))}
-        </ol>
+      <Section title="Shipment timeline">
+        <Timeline key={chat.awb} awb={chat.awb} ndrId={chat.ndr_id} />
       </Section>
       {chat.status !== "opted_out" && (
         <OptOut ndrId={chat.ndr_id} done={chat.actions.some(({ kind }) => kind === "opt_out")} onSaved={onChange} />
@@ -196,7 +186,7 @@ function show(key: string, value: string): string {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section>
-      <h2 className="mb-2 font-semibold">{title}</h2>
+      <h2 className="mb-2.5 font-semibold">{title}</h2>
       {children}
     </section>
   );

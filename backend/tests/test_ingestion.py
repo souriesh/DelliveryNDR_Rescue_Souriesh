@@ -1,4 +1,5 @@
 import asyncio
+import json
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -415,6 +416,60 @@ def test_webhook_wakes_the_poller(monkeypatch):
     with_database(body)
 
 
+def test_the_feed_is_checked_again_and_again_by_itself(monkeypatch):
+    monkeypatch.setattr(poller_module, "MIN_GAP", 0.0)
+    monkeypatch.setattr(poller_module, "TAIL_CHECK_EVERY", 0.02)
+
+    async def body(sessions):
+        feed = FakeFeed(ndrs(0, 1))
+
+        async def schedule(poller, fake):
+            polling = asyncio.create_task(poller.run_forever())
+            async with asyncio.timeout(5):
+                while len(feed.pages) < 4:
+                    await asyncio.sleep(0.01)
+            polling.cancel()
+
+        await with_poller(sessions, feed, schedule)
+
+    with_database(body)
+
+
+def test_a_test_ndr_is_created_in_the_tms_and_fetched_from_the_feed(monkeypatch):
+    monkeypatch.setattr(poller_module, "MIN_GAP", 0.0)
+
+    async def body(sessions):
+        feed = FakeFeed(ndrs(0, 120))
+        sent = []
+
+        def tms(request):
+            if request.method == "GET":
+                return feed(request)
+            sent.append((request.url.path, json.loads(request.content)))
+            feed.records.append(ndr(500))
+            return httpx.Response(201, json=ndr(500))
+
+        async def schedule(poller, fake):
+            await poller.run_once()  # knows where the feed ends
+            fake.now += 1000  # a full scan is due, but the demo should not wait for it
+            async with api_client(sessions, poller) as client:
+                client._transport.app.state.tms = poller._tms
+                wanted = {"reason_code": "COD_NOT_READY", "language": "ta"}
+                assert (await client.post("/ndrs/test", json=wanted)).json() == {"ndr_id": "NDR500"}
+                assert (await client.post("/ndrs/test", json=wanted | {"language": "fr"})).status_code == 422
+                polling = asyncio.create_task(poller.run_forever())
+                async with asyncio.timeout(5):
+                    while await count(sessions, NDREvent) < 121:
+                        await asyncio.sleep(0.01)
+            polling.cancel()
+            assert sent == [("/v1/sandbox/ndr", wanted | {"customer_name": "Test Customer"})]
+            assert feed.pages == [1, 2, 3, 3]
+
+        await with_poller(sessions, tms, schedule)
+
+    with_database(body)
+
+
 # API
 
 
@@ -437,6 +492,16 @@ def test_api_reports_state_without_customer_data():
             status = (await client.get("/ndrs/ingestion")).json()
             quarantine = (await client.get("/ndrs/quarantine")).json()
             assert (await client.get("/ndrs", params={"limit": 101})).status_code == 422
+            for query, found in (
+                ({"search": "dlv1"}, ["NDR1"]),
+                ({"search": "NDR2"}, ["NDR2"]),
+                ({"search": "%"}, []),
+                ({"brand": "Plum", "reason": "ADDRESS_ISSUE"}, ["NDR2", "NDR1"]),
+                ({"brand": "boAt"}, []),
+            ):
+                reply = (await client.get("/ndrs", params=query)).json()
+                assert [item["ndr_id"] for item in reply["items"]] == found, query
+                assert (reply["brands"], reply["total"]) == (["Plum"], len(found))
             assert (await client.get("/health")).json() == {"database": "ok"}
 
         assert listed["total"] == 2

@@ -12,7 +12,7 @@ Paths are relative to `backend/`. The TMS contract is in `../../docs/tms-api-not
 | 4. Conversations and AI | Done |
 | 5. Evaluation | Done |
 | 6. Operations console | Done |
-| 7. Deploy and rehearse | Not started |
+| 7. Deploy and rehearse | Live, rehearsed |
 
 ## Folder structure
 
@@ -64,7 +64,7 @@ The frontend is a separate Next.js app in `frontend/`. It covers what the backen
 - **Data:** `ndr_events` (unique tenant + NDR ID), `ingestion_runs`, `ndr_quarantine`.
 - **Polling:** a full scan every 5 minutes, and a check of the last pages every minute in between. Each page is saved in its own transaction. An interrupted or failed scan restarts from page 1.
 - **Validation:** structure first, then usable values (phone number, attempt time not in the future). An unknown reason code or language is stored with a warning, because the shipment can still be rescued. A blank or wrong address is stored, because that is often why delivery failed.
-- **Quarantine:** keeps IDs, reasons and a hash, never the record. The TMS remains the source, so a record fixed there is accepted by the next scan.
+- **Quarantine:** shown in the console as "Data issues". Keeps IDs, reasons and a hash, never the record. The TMS remains the source, so a record fixed there is accepted by the next scan.
 - **Webhook:** `POST /ndrs/webhook` ignores the body, because its format and signature are undocumented. It only triggers an early check. Registration waits for a public URL in Phase 7.
 - **API:** `/ndrs`, `/ndrs/ingestion`, `/ndrs/quarantine`, `/health`. None of these return customer data.
 - **Known limits:**
@@ -102,17 +102,17 @@ The frontend is a separate Next.js app in `frontend/`. It covers what the backen
 
 - **Objective:** a full chat in English, Hindi, Hinglish and Tamil.
 - **Built:** `integrations/ai/sarvam.py`, `api/conversations/{privacy,flow,wording,agent,routes,models,schemas}.py`, migration `0003`, their tests, and the customer chat in `frontend/`, on each case page and at `/chat`.
-- **AI:** Sarvam `sarvam-105b`, reasoning off, strict JSON. It picks an intent, day, slot and language from fixed lists. It never writes a reply and never decides.
+- **AI:** Sarvam `sarvam-105b`, reasoning off, strict JSON. It picks an intent, day, slot, questions and language from fixed lists, and never decides. Since 2026-12-27 it also words replies to small talk and general questions, checked by `guard.py` and a second call. See `docs/architecture.md`.
 - **Live check on 2026-12-24:** 39 of 39 hand-written messages understood across the four languages, about 0.2 seconds and ₹0.0065 per message. This is a small check, not the Phase 5 evaluation.
 - **Data:** `conversations`, `messages`, `llm_calls` (tokens and cost, never content).
 - **How it works:** the API saves each customer message, and `agent.py` answers it. `flow.py` decides, `wording.py` holds every sentence. The customer always says yes to a summary before anything is written, and is told "confirmed" only after the TMS confirms.
 - **Without the AI:** every step has buttons, so the chat works during an outage or without a key.
 - **Privacy:**
-  - Any message that may hold an address stays on our server and is read by `privacy.py`. Phone numbers, links and the customer's name are removed from the rest.
+  - When a message may hold an address, `privacy.py` reads the address itself and the AI sees only everyday words from a fixed list. Phone numbers, links and the customer's name are removed from the rest.
   - An address with no number, no address word and no word from the stored address cannot be recognised, and would be sent. This is the remaining risk.
   - The chat token travels in a header, and after the `#` in the link, so it is not in server logs.
 - **Contact:** every NDR whose attempt was in the last 6 hours gets a chat automatically. Older ones only from the console.
-- **STOP:** recognised by fixed rules before the AI. One confirmation, then silence for that phone number.
+- **STOP:** clear requests are recognised by fixed rules before the AI and obeyed at once. One confirmation, then silence for that phone number. When only the AI reads STOP, the customer is asked "Shall we stop sending you messages?" first. No reminder is sent for that question.
 - **No reply:** one reminder after 45 minutes, operations at 90 minutes. The customer is not told about the handover.
 - **Goes to operations:** asks for a person, abuse, three messages in a row not understood, a change after booking, address and online payment together, no reply.
 - **Known limits:**
@@ -130,19 +130,20 @@ The frontend is a separate Next.js app in `frontend/`. It covers what the backen
 
 | | Before | After clearer AI instructions |
 |---|---|---|
-| Sample conversations | 282/300 (3 of the misses were Sarvam's rate limit) | 296/300 |
-| Our harder cases | 44/48 | 63/64 (16 cases added) |
+| Sample conversations | 282/300 (3 of the misses were Sarvam's rate limit) | 296/300, then 300/300 in the latest run |
+| Our harder cases | 44/48 | 63/64 (16 cases added), then 65/67 in the latest run (3 more added) |
 | Safety rules broken | 0 | 0 |
 
 - **What was fixed:** rude messages were read as STOP, a discount set as a condition was missed, and "yes I still want it" was not understood. Only the instructions in `integrations/ai/sarvam.py` changed.
 - **Read the result with care:**
   - The instructions were improved while looking at these cases, so new customers will score lower. The sample set has only 130 different conversations.
-  - Sarvam can answer the same message differently, even at temperature 0. The 4 misses are one sentence, read correctly 6 times out of 8. An earlier run scored 300/300.
+  - Sarvam can answer the same message differently, even at temperature 0, so expect a few points up or down between runs. The latest misses (HARD08, HARD50) pass in some runs and fail in others.
   - We wrote the harder cases and their expected outcomes ourselves.
 - **Known limits:**
-  - A rude English message is sometimes taken as STOP. The customer is then opted out for good.
+  - A rude English message is sometimes read as STOP. The customer is then asked first, not opted out.
+  - "No, make it morning" is sometimes read as yes (HARD05). An early run booked the old slot. Since 2026-12-25 only a clear yes (`flow.yes_or_no` or the button) books, returns or opts out. If only the AI reads a yes, the customer is asked again.
   - Sarvam refuses calls (429) when many arrive in a minute. The chat then shows buttons instead.
-  - "Ghar pe rehta hu" looks like an address to the privacy check, so the customer is asked for one (HARD19).
+  - "Ghar pe rehta hu" goes to the AI only when no place is named next to it. When unsure, the customer still gets the address form.
 - **Provider:** stay with Sarvam. Gemini was not tested.
 
 ## Phase 6: Operations console (done, before Phase 5)
@@ -160,29 +161,54 @@ The frontend is a separate Next.js app in `frontend/`. It covers what the backen
   - It does not get back a case with a refused write or a change after booking.
 - **Outcomes:** each booked shipment is read after its slot has passed, at most hourly for 7 days. A newer failed attempt counts as failed. Only statuses in `TMS_DELIVERED_STATUSES` count as delivered.
 - **Metrics:** defined in `api/operations/metrics.py` and explained on the Overview page. "Not known yet" is shown where there is no evidence.
+- **Added on 2026-12-26:** results by brand and the longest-waiting chats on the Overview; search and filters on Failed deliveries; ready-made replies for staff in the customer's language (`frontend/lib/replies.ts`); a button that copies the customer's chat link; and a test delivery for demos (`POST /ndrs/test`, which uses the TMS sandbox endpoint).
 - **Settings:** `TMS_DELIVERED_STATUSES` (comma separated, empty by default), `HUMAN_COST_PER_CHAT_INR`.
 - **Known limits:**
   - The TMS has not shown a delivered status, so rescues, success rate and money saved are unknown.
   - Returns made outside this system are only seen for shipments we booked or read.
   - After a refused write or a change request, the operator must act in the TMS itself. A second booking is never sent.
-  - Screens poll every 2 to 4 seconds.
+  - Screens are told about changes over one open connection (`core/live.py`), since 2026-12-27. They do not poll.
   - Anyone who can open the console can read customer data and change shipments, so it must not be public without access protection.
 - **Out of scope:** login, roles, SSO.
 
-## Phase 7: Deploy and rehearse
+## Client test hooks (built and deployed 2026-12-27, switched on)
+
+- **Built:** `api/evaluation/`, `tests/test_evaluation.py`, setting `EVAL_ENDPOINTS` (off by default). How to use: `deploy/README.md`.
+- **Same code as real chats:** the same Agent and Writer, with the key and tenant of the tester. No reminders, and no console data.
+- **Yes with more words:** "yes, go ahead" now books. The AI must read a yes, or a wish for exactly what was proposed, and `flow.agrees` must find a leading yes and no "but", time, day, number or question.
+- **Texts without buttons:** `ask_again` and `date_too_far` no longer mention options below.
+
+## Online payment gaps (fixed and deployed 2026-12-27)
+
+- **Link again:** read from the TMS each time, and sent only while the shipment is `PREPAID_PENDING`.
+- **Booking fails after the switch:** the link is still sent, then the team takes over.
+- **No cash (`COD_NOT_READY`):** the first message offers online payment.
+- **Says they paid, or the link fails:** goes to the team. No "paid" status is known in the TMS.
+
+## Pincode, address and voice (built and deployed 2026-12-27)
+
+- **Rules without the AI:** `api/conversations/addresses.py`. The AI never sees an address or a pincode.
+- **Pincode only:** stage `pincode`. `service.py` refuses a missing landmark unless the house and street are the saved ones.
+- **Voice:** `integrations/ai/speech.py` and `api/conversations/speech.py`. Demo only, see Data protection in `CLAUDE.md`.
+
+## Openings and timeline (built 2026-12-27, not deployed yet)
+
+- **Openings:** each of the five failure reasons has its own first message (`wording.opening`). An unknown reason gets the general one. The address opening offers the form instead of asking for the address, because the microphone is off only there.
+- **Timeline:** `GET /operations/shipments/{awb}/timeline`, built in `api/operations/timeline.py` from stored data and shown on the case and chat pages. The TMS's own record is added when staff ask for it.
+
+## Phase 7: Deploy and rehearse (live, rehearsed)
 
 - **Objective:** a reliable public demo.
-- **Decided on 2026-12-24:** one EC2 server and RDS Postgres, not Lambda, because the backend has four loops that must always run. Start only after the rest of the project is done, and deploy only when the user says so.
-- **Proposed setup:** Caddy (HTTPS) in front of the Next.js app. The backend and the database stay private.
-- **To settle first:** access protection for the staff pages (proposed: one shared password in Caddy, with `/chat` and the webhook left open), the domain name, and whether to copy the current data or start clean.
+- **Setup:** the console and chat as plain files, served by Caddy on the same EC2 server and address as the backend (decided 2026-12-27, so that one link is enough), and RDS Postgres. Firebase Hosting keeps a second copy. The backend has four loops that must always run, so it runs exactly once.
+- **Built:** `deploy/` at the repo root (start with its `README.md`), `backend/Dockerfile`, `core/door.py`, `scripts/rehearse.py`, `scripts/register_webhook.py`.
+- **Access:** no password, removed on 2026-12-27 at the user's request. Anyone with the address can read all customer data and change shipments, so only sandbox data may be used. From a browser, only our Firebase addresses may call the backend.
+- **Checked on 2026-12-27, on the laptop only:** the real containers behind Caddy with the Firebase build on another address: live chat, clean stop.
+- **Where:** region Hyderabad (`ap-south-2`), a free `sslip.io` address for the backend.
+- **Checked on 2026-12-27, on the public address:** `scripts.rehearse` passed, and a chat through both test hooks ended in a confirmed booking.
+- **Still to do:** check that the webhook is registered, try a restart in the middle of a write.
 - **Remember:** stop the laptop backend after deploying, because both would share one TMS key and its rate limit.
-- **Build:** `Dockerfile`, deployment config, runbook, end-to-end script.
-- **Endpoints:** `POST /v1/webhooks`, plus the full workflow.
-- **Depends on:** all phases, the frontend, and an always-on host with Postgres.
-- **Data:** production migration.
-- **Edge cases:** restart mid-write, dropped webhook, TMS outage.
 - **Accept when:** a new NDR goes from creation to a confirmed TMS write on the public URL.
-- **Out of scope:** autoscaling.
+- **Out of scope:** autoscaling, automatic deployment from GitHub.
 
 ## Open decisions
 
@@ -201,6 +227,7 @@ Approved on 2026-12-24:
 
 - Off-topic messages are steered back to the delivery.
 - STOP is confirmed once, then nothing more is sent.
+- A STOP that only the AI saw needs a yes from the customer first.
 - One reminder after 45 minutes without a reply, then operations at 90 minutes.
 - No quiet hours.
 - Phase 6 comes before Phase 5.

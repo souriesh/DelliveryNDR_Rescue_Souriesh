@@ -18,7 +18,7 @@ For relative dates, the model may extract a phrase such as `tomorrow` or `day_af
 
 ## Allowed resolution paths
 - New delivery attempt within date and slot rules.
-- Address correction after collecting house number, landmark, and pincode and validating the pincode through TMS.
+- Address correction after collecting house number, landmark, and pincode and validating the pincode through TMS. When only the pincode changes, the saved house and street are kept and the landmark is optional.
 - COD-to-prepaid using a TMS-generated payment link.
 - RTO when the customer confirms they did not order after one clarification.
 - Polite close for abusive conversations. Steer off-topic messages back to the delivery.

@@ -6,77 +6,164 @@ import { Suspense, useState } from "react";
 import { type ConversationList, send } from "@/lib/api";
 import { useOperatorName } from "@/lib/operator";
 import { useLive } from "@/lib/use-api";
+import { Avatar } from "@/components/avatar";
+import { Icon, type IconName } from "@/components/icons";
 import { ProblemNotice } from "@/components/problem";
 import { NameForm } from "@/components/name-form";
 import { useStatus } from "@/components/status";
 import { RelativeTime } from "@/components/time";
+import { BUTTON } from "@/components/ui";
 
-const PAGES = [
-  { href: "/", label: "Overview" },
-  { href: "/conversations", label: "Conversations" },
-  { href: "/cases", label: "Cases" },
-  { href: "/ndrs", label: "Failed deliveries" },
-  { href: "/ingestion", label: "Ingestion" },
-  { href: "/quarantine", label: "Quarantine" },
+type Entry = { href: string; label: string; short: string; icon: IconName };
+
+const GROUPS: { name: string; pages: Entry[] }[] = [
+  {
+    name: "Rescue",
+    pages: [
+      { href: "/", label: "Overview", short: "Overview", icon: "home" },
+      { href: "/conversations", label: "Conversations", short: "Chats", icon: "chat" },
+      { href: "/cases", label: "Cases", short: "Cases", icon: "case" },
+    ],
+  },
+  {
+    name: "Data",
+    pages: [
+      { href: "/ndrs", label: "Failed deliveries", short: "Failed", icon: "parcel" },
+      { href: "/ingestion", label: "Ingestion", short: "Ingestion", icon: "sync" },
+      { href: "/data-issues", label: "Data issues", short: "Issues", icon: "alert" },
+    ],
+  },
 ];
 
-/** The frame around every staff screen: navigation on the left, live status on top. */
+/** The frame around every staff screen. The path is only known in the browser, hence the Suspense. */
 export function Shell({ children }: { children: React.ReactNode }) {
-  const { problem } = useStatus();
   return (
-    <div className="flex min-h-dvh flex-col lg:flex-row">
-      <aside className="flex shrink-0 flex-col bg-band text-band-ink lg:sticky lg:top-0 lg:h-dvh lg:w-60">
-        <div className="flex items-baseline justify-between px-5 pt-4 lg:block lg:pt-6">
-          <p className="text-lg font-semibold tracking-tight">NDR Rescue</p>
-          <p className="text-sm text-band-muted">Dellivery operations</p>
-        </div>
-        <Suspense fallback={<Nav pathname={null} />}>
-          <CurrentNav />
-        </Suspense>
-        <Person />
-      </aside>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 border-b border-line bg-surface px-4 py-2.5 sm:px-8">
+    <Suspense fallback={<Frame pathname={null}>{children}</Frame>}>
+      <CurrentFrame>{children}</CurrentFrame>
+    </Suspense>
+  );
+}
+
+function CurrentFrame({ children }: { children: React.ReactNode }) {
+  return <Frame pathname={usePathname()}>{children}</Frame>;
+}
+
+/** An open chat fills the screen, and on a phone it also hides both bars. */
+function Frame({ pathname, children }: { pathname: string | null; children: React.ReactNode }) {
+  const { problem } = useStatus();
+  const inChat = !!pathname?.startsWith("/conversations/view");
+  return (
+    <div className={`flex min-h-dvh flex-col ${inChat ? "h-dvh" : ""}`}>
+      <header
+        className={`sticky top-0 z-20 h-14 shrink-0 items-center gap-4 border-b border-line bg-background px-4 ${
+          inChat ? "hidden md:flex" : "flex"
+        }`}
+      >
+        <Link href="/" className="mr-auto flex items-center gap-2.5 rounded">
+          <span className="flex size-7 items-center justify-center rounded bg-accent text-white">
+            <Icon name="parcel" className="size-4.5" />
+          </span>
+          <span className="font-semibold whitespace-nowrap">NDR Rescue</span>
+        </Link>
+        <div className="hidden sm:block">
           <Activity />
-          <CheckNow />
         </div>
-        {problem && <ProblemNotice problem={problem} />}
-        {children}
+        <CheckNow />
+        <Person />
+      </header>
+
+      <div className="flex min-h-0 flex-1">
+        <aside className="sticky top-14 hidden h-[calc(100dvh-3.5rem)] w-56 shrink-0 overflow-y-auto border-r border-line bg-side px-3 py-4 md:block">
+          <Nav pathname={pathname} />
+        </aside>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {problem && <ProblemNotice problem={problem} />}
+          {children}
+        </div>
       </div>
+
+      {!inChat && <TabBar pathname={pathname} />}
     </div>
   );
 }
 
-/** The path of a dynamic page is only known in the browser, hence the Suspense around this. */
-function CurrentNav() {
-  return <Nav pathname={usePathname()} />;
+function isCurrent(pathname: string | null, href: string): boolean {
+  return pathname === href || (href !== "/" && !!pathname?.startsWith(`${href}/`));
+}
+
+function useBadges(): Record<string, { count: number; words: string } | undefined> {
+  const { status } = useStatus();
+  const { data } = useLive<ConversationList>("/operations/conversations?limit=1", "chats");
+  return {
+    "/conversations": { count: data?.waiting ?? 0, words: "waiting for a person" },
+    "/data-issues": { count: status?.quarantined ?? 0, words: "to fix" },
+  };
 }
 
 function Nav({ pathname }: { pathname: string | null }) {
-  const { status } = useStatus();
-  const { data } = useLive<ConversationList>("/operations/conversations?limit=1", 10000);
-  const badges: Record<string, number | undefined> = {
-    "/conversations": data?.waiting,
-    "/quarantine": status?.quarantined,
-  };
+  const badges = useBadges();
   return (
-    <nav aria-label="Main" className="flex gap-1 overflow-x-auto px-3 py-3 lg:flex-col lg:py-5">
-      {PAGES.map(({ href, label }) => (
-        <Link
-          key={href}
-          href={href}
-          aria-current={pathname === href || (href !== "/" && pathname?.startsWith(`${href}/`)) ? "page" : undefined}
-          className="flex items-center justify-between gap-2 rounded-md px-3 py-2 text-sm whitespace-nowrap text-band-muted hover:text-band-ink aria-[current]:bg-white/12 aria-[current]:font-medium aria-[current]:text-band-ink"
-        >
-          {label}
-          {!!badges[href] && (
-            <span className="rounded bg-warn-soft px-1.5 py-0.5 text-xs font-medium text-warn">
-              {badges[href]}
-              <span className="sr-only">{href === "/quarantine" ? " to fix" : " waiting for a person"}</span>
-            </span>
-          )}
-        </Link>
+    <nav aria-label="Main" className="space-y-5">
+      {GROUPS.map(({ name, pages }) => (
+        <div key={name}>
+          <h2 className="px-2 pb-1.5 text-xs font-semibold text-muted">{name}</h2>
+          {pages.map(({ href, label, icon }) => {
+            const badge = badges[href];
+            return (
+              <Link
+                key={href}
+                href={href}
+                aria-current={isCurrent(pathname, href) ? "page" : undefined}
+                className="flex items-center gap-3 rounded px-2 py-2 text-sm hover:bg-soft aria-[current]:bg-accent-soft aria-[current]:font-medium aria-[current]:text-accent-strong"
+              >
+                <Icon name={icon} className="size-5" />
+                {label}
+                {!!badge?.count && (
+                  <span className="ml-auto rounded-full bg-line px-1.5 text-xs leading-5 font-semibold text-foreground tabular-nums">
+                    {badge.count > 99 ? "99+" : badge.count}
+                    <span className="sr-only"> {badge.words}</span>
+                  </span>
+                )}
+              </Link>
+            );
+          })}
+        </div>
       ))}
+    </nav>
+  );
+}
+
+/** The menu on a phone, at the bottom. */
+function TabBar({ pathname }: { pathname: string | null }) {
+  const badges = useBadges();
+  return (
+    <nav
+      aria-label="Main"
+      className="sticky bottom-0 z-10 grid shrink-0 grid-cols-6 border-t border-line bg-background pb-[env(safe-area-inset-bottom)] md:hidden"
+    >
+      {GROUPS.flatMap(({ pages }) => pages).map(({ href, short, icon }) => {
+        const badge = badges[href];
+        return (
+          <Link
+            key={href}
+            href={href}
+            aria-current={isCurrent(pathname, href) ? "page" : undefined}
+            className="flex flex-col items-center gap-0.5 py-2 text-[0.6875rem] text-muted aria-[current]:font-semibold aria-[current]:text-accent-strong"
+          >
+            <span className="relative">
+              <Icon name={icon} />
+              {!!badge?.count && (
+                <span className="absolute -top-0.5 -right-1 size-2.5 rounded-full border-2 border-background bg-[#c9372c]">
+                  <span className="sr-only">
+                    {badge.count} {badge.words}
+                  </span>
+                </span>
+              )}
+            </span>
+            {short}
+          </Link>
+        );
+      })}
     </nav>
   );
 }
@@ -84,25 +171,24 @@ function Nav({ pathname }: { pathname: string | null }) {
 /** Colleagues see this name on the chats this person takes over. */
 function Person() {
   const name = useOperatorName();
-  const [editing, setEditing] = useState(false);
+  const [open, setOpen] = useState(false);
   return (
-    <div className="border-t border-white/12 px-5 py-3 text-sm lg:mt-auto lg:py-4">
-      {name && !editing ? (
-        <div className="flex items-center justify-between gap-3">
-          <p className="min-w-0 truncate font-medium">{name}</p>
-          <button
-            type="button"
-            onClick={() => setEditing(true)}
-            className="shrink-0 rounded-md px-2 py-1.5 text-band-muted hover:text-band-ink"
-          >
-            Change
-          </button>
+    <div className="relative">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-label={name ? `You are ${name}. Change your name` : "Set your name"}
+        title={name || "Set your name"}
+        onClick={() => setOpen(!open)}
+        className="block rounded-full"
+      >
+        <Avatar name={name || "?"} size="sm" />
+      </button>
+      {open && (
+        <div className="absolute top-full right-0 z-20 mt-2 w-72 rounded border border-line bg-background p-4 text-sm shadow-lg">
+          <p className="mb-2 font-semibold">Your name, shown to colleagues</p>
+          <NameForm name={name} onSaved={() => setOpen(false)} />
         </div>
-      ) : (
-        <>
-          <p className="mb-2 text-band-muted">Your name, shown to colleagues</p>
-          <NameForm name={name} onSaved={() => setEditing(false)} />
-        </>
       )}
     </div>
   );
@@ -133,8 +219,7 @@ function Activity() {
 
 /** Asks the backend to check the TMS early, then reports what that check found. */
 function CheckNow() {
-  const { status, problem, refresh } = useStatus();
-  const [askedAfter, setAskedAfter] = useState<number | null>(null); // the newest run when clicked
+  const { status, problem, refresh, askedAfter, setAskedAfter } = useStatus();
   const [failed, setFailed] = useState(false);
 
   const runs = status?.recent_runs ?? [];
@@ -171,9 +256,15 @@ function CheckNow() {
         type="button"
         onClick={check}
         disabled={!status || !!problem || scanning || waiting}
-        className="rounded-md bg-accent px-3.5 py-2 text-sm font-medium text-white hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+        className={`whitespace-nowrap ${BUTTON}`}
       >
-        {waiting ? "Checking…" : "Check for new NDRs"}
+        {waiting ? (
+          "Checking…"
+        ) : (
+          <>
+            Check<span className="max-sm:sr-only"> for new NDRs</span>
+          </>
+        )}
       </button>
     </div>
   );

@@ -1,6 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field
 
@@ -75,6 +75,8 @@ class NDROut(Response):
 
 class NDRList(Response):
     total: int
+    brands: list[str]
+    reasons: list[str]
     items: list[NDROut]
 
 
@@ -100,6 +102,21 @@ class RunOut(Response):
     duplicate: int
     quarantined: int
     error: str | None
+
+
+class TestNDRIn(BaseModel):
+    reason_code: Literal[
+        "CUSTOMER_NOT_REACHABLE",
+        "ADDRESS_ISSUE",
+        "FUTURE_DELIVERY_REQUESTED",
+        "CUSTOMER_REFUSED",
+        "COD_NOT_READY",
+    ]
+    language: Literal["en", "hi", "hinglish", "ta"]
+
+
+class TestNDROut(BaseModel):
+    ndr_id: str
 
 
 class IngestionStatus(Response):

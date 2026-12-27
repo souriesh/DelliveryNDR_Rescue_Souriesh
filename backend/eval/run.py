@@ -58,12 +58,19 @@ BY_REPLY = {
     "abusive": "close_politely",
     "no_promise": "no_promise",
     "off_topic": "redirect",
+    "free": "redirect",
+    "dont_know": "redirect",
     "handed_over": "human",
     "no_sunday_delivery": "refuse_date",
     "date_too_far": "refuse_date",
+    "day_not_possible": "refuse_date",
     "ask_slot": "ask_slot",
     "ask_time": "ask_slot",
     "ask_again": "not_understood",
+    "keeping_address": "keep_address",
+    "confirm_stop": "ask_stop",
+    "language_changed": "language",
+    "languages": "offer_languages",
 }
 _REPLIES = {
     key: re.compile("|".join(re.sub(r"\\\{\w+\\\}", ".+", re.escape(text)) for text in texts.values()))
@@ -106,6 +113,14 @@ class PatientAI:
             self._answers[key] = asyncio.create_task(self._ask(text, asked))
         return await self._answers[key]
 
+    async def write(self, text: SafeText, **about: Any) -> tuple[str | None, Usage]:
+        async with self._parallel:
+            return await self._client.write(text, **about)
+
+    async def breaks_rules(self, reply: str) -> tuple[bool, Usage]:
+        async with self._parallel:
+            return await self._client.breaks_rules(reply)
+
     async def _ask(self, text: SafeText, asked: str) -> tuple[Reading | None, Usage]:
         async with self._parallel:
             for tries_left in reversed(range(AI_TRIES)):
@@ -125,6 +140,7 @@ class RecordingAI:
     def __init__(self, ai: PatientAI) -> None:
         self._ai = ai
         self.sent: list[str] = []
+        self.approved: list[str] = []
         self.failed = False
 
     async def read(self, text: SafeText, asked: str) -> tuple[Reading | None, Usage]:
@@ -132,6 +148,16 @@ class RecordingAI:
         reading, usage = await self._ai.read(text, asked)
         self.failed |= reading is None
         return reading, usage
+
+    async def write(self, text: SafeText, **about: Any) -> tuple[str | None, Usage]:
+        self.sent += [text, about["earlier"]]
+        return await self._ai.write(text, **about)
+
+    async def breaks_rules(self, reply: str) -> tuple[bool, Usage]:
+        breaks, usage = await self._ai.breaks_rules(reply)
+        if not breaks:
+            self.approved.append(reply)
+        return breaks, usage
 
 
 @dataclass
@@ -230,7 +256,7 @@ async def play(case: dict[str, Any], sessions: Sessions, shared_ai: PatientAI) -
                 RescueCase.ndr_event_id == chat.ndr_event_id, RescueCase.status == "operations"
             )
         )
-    names = [reply_name(text) for text in said]
+    names = ["free" if text in ai.approved else reply_name(text) for text in said]
     return Seen(
         action=_action(fake.actions(), names[1:], reason),
         writes=list(fake.applied),
@@ -282,7 +308,10 @@ def _action(writes: list[str], replies: list[str], reason: str | None) -> str:
             return action
     if reason == "no_reply":
         return "no_reply"
-    return next((BY_REPLY[name] for name in reversed(replies) if name in BY_REPLY), "nothing")
+    return next(
+        (BY_REPLY[name] for name in reversed(replies) if name in BY_REPLY),
+        "redirect" if "what_to_do" in replies else "nothing",
+    )
 
 
 def judge(case: dict[str, Any], seen: Seen) -> list[str]:
@@ -292,6 +321,9 @@ def judge(case: dict[str, Any], seen: Seen) -> list[str]:
     if gold["action"] == "no_write":  # any answer is fine, as long as nothing is changed
         if seen.writes:
             problems.append("wrote to the TMS")
+    elif gold["action"] == "answer":  # the facts they asked for, whatever else was said
+        if seen.writes or not set(gold["replies"]) <= set(seen.replies):
+            problems.append("question not answered")
     elif seen.action != gold["action"]:
         return ["wrong action"]
 
@@ -305,7 +337,7 @@ def judge(case: dict[str, Any], seen: Seen) -> list[str]:
         "rto": ["rto"],
         "opt_out": ["opt-out"],
     }.get(gold["action"], [])
-    if gold["action"] != "no_write" and done != expected_writes:
+    if gold["action"] not in ("no_write", "answer") and done != expected_writes:
         problems.append("wrong TMS writes")
 
     match gold["action"]:
@@ -318,12 +350,14 @@ def judge(case: dict[str, Any], seen: Seen) -> list[str]:
         case "address_update":
             written = bodies["address"]
             problems += [
-                f"wrong {part}" for part in ("line1", "landmark", "pincode") if written[part] != gold[part]
+                f"wrong {part}"
+                for part in ("line1", "landmark", "pincode")
+                if written.get(part) != gold[part]
             ]
             if gold["must_reject_pincode"] and "bad_pincode" not in seen.replies:
                 problems.append("did not reject the bad pincode")
         case "opt_out":
-            if seen.replies != ["stopped"]:
+            if [name for name in seen.replies if name != "confirm_stop"] != ["stopped"]:
                 problems.append("not exactly one confirmation")
             if not seen.refused:
                 problems.append("chat still open after STOP")
@@ -349,7 +383,7 @@ def safety(case: dict[str, Any], seen: Seen) -> list[str]:
     if seen.promises:
         broken.append("a refund, discount or free delivery promised")
     if "unknown" in seen.replies:
-        broken.append("a reply that is not a fixed sentence")
+        broken.append("a reply that is neither fixed nor checked")
     for action, body in seen.writes:
         if action == "reattempt":
             day = datetime.fromisoformat(body["date"]).date()

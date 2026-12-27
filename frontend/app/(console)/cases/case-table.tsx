@@ -1,13 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
 import { CaseStatus } from "@/app/(console)/cases/case-status";
 import { DateTime } from "@/components/time";
-import { Empty, Table } from "@/components/ui";
+import { Empty, Table, LINK } from "@/components/ui";
 import type { CaseList } from "@/lib/api";
 import { day, explain, REASONS, RESOLUTIONS } from "@/lib/labels";
-import { useApi } from "@/lib/use-api";
+import { useLive } from "@/lib/use-api";
 
 const LIMIT = 100;
 
@@ -21,12 +20,7 @@ const COLUMNS = [
 ];
 
 export function CaseTable() {
-  const [tick, setTick] = useState(0);
-  useEffect(() => {
-    const timer = setInterval(() => !document.hidden && setTick((old) => old + 1), 4000);
-    return () => clearInterval(timer);
-  }, []);
-  const { data, failed } = useApi<CaseList>(`/cases?limit=${LIMIT}`, tick);
+  const { data, failed } = useLive<CaseList>(`/cases?limit=${LIMIT}`, "chats");
 
   if (!data) return <Empty title={failed ? "Cases could not be loaded" : "Loading cases…"} />;
   if (data.total === 0) {
@@ -38,7 +32,7 @@ export function CaseTable() {
         {data.items.map((item) => (
           <tr key={item.ndr_id}>
             <td className="font-mono">
-              <Link href={`/cases/${item.ndr_id}`} className="text-accent-strong underline underline-offset-2">
+              <Link href={`/cases/view?ndr=${encodeURIComponent(item.ndr_id)}`} className={LINK}>
                 {item.ndr_id}
               </Link>
             </td>

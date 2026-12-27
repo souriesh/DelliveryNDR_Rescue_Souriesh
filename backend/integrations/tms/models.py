@@ -16,6 +16,10 @@ class Slot(StrEnum):
     EVENING = "evening"
 
 
+class TestNDR(BaseModel):
+    ndr_id: str
+
+
 class NDRPage(BaseModel):
     # Records stay raw here: ingestion validates them one by one, so a single
     # bad record cannot reject the whole page.

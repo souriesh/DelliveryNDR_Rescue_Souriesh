@@ -86,6 +86,12 @@ class EventOut(BaseModel):
     detail: dict[str, str]
 
 
+class TimelineEvent(EventOut):
+    """One line of a shipment's timeline. `actor` can also be courier, bot or tms."""
+
+    ndr_id: str | None  # None when it is about the shipment, not one failed attempt
+
+
 class ShipmentSeen(BaseModel):
     status: str
     since: datetime
@@ -130,9 +136,21 @@ class ShipmentLive(BaseModel):
     checked_at: datetime
 
 
+class BrandResult(BaseModel):
+    brand: str
+    ndrs: int
+    conversations: int
+    replied: int
+    booked: int
+    delivered: int | None
+    failed: int
+    returned: int
+
+
 class Metrics(BaseModel):
     """None means there is no evidence yet. It never means zero."""
 
+    brands: list[BrandResult]
     ndrs: int
     shipments: int
     conversations: int

@@ -8,7 +8,7 @@ changed while it was thinking. Lock order is always conversation, then case.
 from datetime import UTC, datetime
 from typing import Literal
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.cases.models import AuditEvent, RescueCase
@@ -101,6 +101,11 @@ async def release(
             case.status, case.handoff_reason = "open", None
     elif chat.stage not in ("stopped", "done"):
         chat.stage = "team"
+        await session.execute(  # a person decided this, so the assistant must not pick it up again
+            update(RescueCase)
+            .where(RescueCase.ndr_event_id == ndr.id, RescueCase.handoff_reason == "no_reply")
+            .values(handoff_reason="left_for_team")
+        )
     _give(chat, None)
     session.add(_audit(chat, operator, "released", {"to": to}))
 
@@ -168,6 +173,28 @@ def assistant_may_act(chat: Conversation) -> Guard:
             raise ControlChanged
 
     return check
+
+
+async def resume_after_silence(session: AsyncSession, tenant_id: str, ndr_id: str) -> bool:
+    """The customer writes after all, and silence was the only reason to involve a person."""
+    chat, ndr = await lock(session, tenant_id, ndr_id)
+    case = await session.scalar(select(RescueCase).where(RescueCase.ndr_event_id == ndr.id).with_for_update())
+    if (
+        chat.stage != "team"
+        or chat.owner is not None
+        or case is None
+        or (case.status, case.handoff_reason, case.resolution) != ("operations", "no_reply", None)
+        or await is_opted_out(session, tenant_id, ndr.phone)
+    ):
+        return False
+    if "stage" in chat.draft:
+        chat.stage = "confirm_stop"  # whether to stop is still the open question
+    else:
+        chat.stage, chat.draft = "asking", {}  # an old summary must not be booked by a late yes
+    chat.misses = 0
+    case.status, case.handoff_reason = "open", None
+    session.add(AuditEvent(conversation_id=chat.id, actor="system", event="resumed", detail={}))
+    return True
 
 
 def _give(chat: Conversation, owner: str | None) -> None:

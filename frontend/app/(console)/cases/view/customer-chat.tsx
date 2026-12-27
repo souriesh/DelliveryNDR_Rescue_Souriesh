@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { LINK, BUTTON } from "@/components/ui";
 import { useState } from "react";
 import { ChatWindow } from "@/components/chat-window";
 import { ApiError, request } from "@/lib/api";
@@ -39,19 +40,19 @@ export function CustomerChat({ ndrId }: { ndrId: string }) {
       </p>
       {token ? (
         <>
-          <div className="mt-3 h-[36rem] overflow-hidden rounded-lg border border-line">
+          <div className="mt-3 h-[36rem] overflow-hidden rounded border border-line">
             <ChatWindow token={token} />
           </div>
           <Link
-            href={`/conversations/${ndrId}`}
-            className="mt-2 mr-5 inline-block text-accent-strong underline underline-offset-2"
+            href={`/conversations/view?ndr=${encodeURIComponent(ndrId)}`}
+            className={`mt-2 mr-5 inline-block ${LINK}`}
           >
             Open as operations
           </Link>
           <a
             href={`/chat#${token}`}
             target="_blank"
-            className="mt-2 inline-block text-accent-strong underline underline-offset-2"
+            className={`mt-2 inline-block ${LINK}`}
           >
             Open as the customer sees it
           </a>
@@ -61,7 +62,7 @@ export function CustomerChat({ ndrId }: { ndrId: string }) {
           type="button"
           onClick={start}
           disabled={busy}
-          className="mt-3 rounded-md bg-accent px-4 py-2.5 font-medium text-white hover:brightness-110 disabled:opacity-50"
+          className={`mt-3 ${BUTTON}`}
         >
           {busy ? "Opening…" : "Open the chat"}
         </button>

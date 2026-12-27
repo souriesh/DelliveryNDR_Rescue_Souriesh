@@ -2,18 +2,20 @@
 keep them off the public internet.
 """
 
-from collections.abc import Awaitable, Callable
+import json
+from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import UTC, date, datetime
-from typing import Annotated, Any, cast
+from typing import Annotated, Any, Literal, cast
 
 from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import StreamingResponse
 from sqlalchemy import ColumnElement, Select, and_, case, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.cases.models import AuditEvent, OptOut, RescueCase, TMSOperation
 from api.cases.service import NotAllowed, newer_ndr_exists
 from api.conversations import control
-from api.conversations.agent import Agent
+from api.conversations.agent import NOTES, Agent
 from api.conversations.models import Conversation, Message
 from api.ndrs.models import NDREvent
 from api.operations.metrics import load_metrics
@@ -34,8 +36,11 @@ from api.operations.schemas import (
     ShipmentLive,
     ShipmentSeen,
     TakeOver,
+    TimelineEvent,
 )
+from api.operations.timeline import load_timeline
 from core.deps import Limit, NamedOperator, Offset, Session, TenantId, get_sessions
+from core.live import BEAT, Changes, message, stream
 from integrations.tms.client import TMSClient, TMSError
 
 router = APIRouter(prefix="/operations", tags=["operations"])
@@ -56,6 +61,22 @@ _status: ColumnElement[str] = case(
 )
 
 
+@router.get("/live")
+async def follow(request: Request) -> StreamingResponse:
+    """Says which kind of data changed, never the data itself. The console then loads what it shows."""
+    changes = cast(Changes, request.app.state.changes)
+    if changes.full:
+        raise HTTPException(503, "too_many_open_pages")
+    return stream(topic_events(changes))
+
+
+async def topic_events(changes: Changes) -> AsyncIterator[str]:
+    with changes.listen() as listener:
+        yield BEAT  # opens the connection
+        while (changed := await listener.next()) is not None:
+            yield message(json.dumps(sorted(changed))) if changed else BEAT
+
+
 @router.get("/conversations")
 async def list_conversations(
     session: Session,
@@ -64,10 +85,11 @@ async def list_conversations(
     brand: Annotated[str, Query(max_length=200)] = "",
     status: ChatStatus | None = None,
     agent: AgentStatus | None = None,
+    order: Literal["latest", "oldest"] = "latest",
     limit: Limit = 25,
     offset: Offset = 0,
 ) -> ChatList:
-    """Every chat, latest message first."""
+    """Every chat, latest message first unless `order` is oldest."""
     wanted = []
     if awb.strip():
         wanted.append(NDREvent.awb.icontains(awb.strip(), autoescape=True))
@@ -83,7 +105,9 @@ async def list_conversations(
     rows = await session.execute(
         _summaries(tenant_id)
         .where(*wanted)
-        .order_by(Message.at.desc(), Message.id.desc())
+        .order_by(
+            *((Message.at, Message.id) if order == "oldest" else (Message.at.desc(), Message.id.desc()))
+        )
         .limit(limit)
         .offset(offset)
     )
@@ -167,6 +191,14 @@ async def check_shipment(
         events=[{"at": event.at.isoformat(), "event": event.event} for event in shipment.timeline],
         checked_at=now,
     )
+
+
+@router.get("/shipments/{awb}/timeline")
+async def timeline(awb: str, session: Session, tenant_id: TenantId) -> list[TimelineEvent]:
+    events = await load_timeline(session, tenant_id, awb)
+    if not events:
+        raise HTTPException(404, "unknown_shipment")
+    return events
 
 
 @router.get("/metrics")
@@ -298,7 +330,7 @@ async def _detail(session: AsyncSession, tenant_id: str, ndr_id: str) -> ChatDet
         newer_ndr_exists=await newer_ndr_exists(session, ndr),
         stage=chat.stage,
         intent=intents[-1] if intents else None,
-        collected={key: value for key, value in chat.draft.items() if key != "checked_pincode"},
+        collected={key: value for key, value in chat.draft.items() if key not in NOTES},
         chosen=rescue.resolution if rescue else None,
         retrying_at=rescue.next_try_at if rescue and rescue.failures else None,
         messages=[

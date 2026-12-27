@@ -38,11 +38,13 @@ class Writer:
         tenant_id: str,
         *,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
+        first_retry: float = FIRST_RETRY,
     ) -> None:
         self._tms = tms
         self._sessions = sessions
         self._tenant_id = tenant_id
         self._now = now
+        self._first_retry = first_retry
         self._wake = asyncio.Event()
         self._running: dict[int, asyncio.Task[None]] = {}
         self._parallel = asyncio.Semaphore(MAX_PARALLEL)
@@ -69,10 +71,11 @@ class Writer:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
 
-    async def run_due(self) -> None:
-        """Send everything that is due now, and wait for it."""
+    async def run_due(self, only: int | None = None) -> None:
+        """Send everything that is due now, and wait for it, or only for one case."""
         await self._start_due()
-        await asyncio.gather(*self._running.values())
+        if tasks := [task for case_id, task in self._running.items() if only in (None, case_id)]:
+            await asyncio.wait(tasks)
 
     async def _start_due(self) -> None:
         async with self._sessions() as session:
@@ -170,7 +173,7 @@ class Writer:
                 return await self._tms.update_address(
                     awb,
                     line1=params["line1"],
-                    landmark=params["landmark"],
+                    landmark=params.get("landmark"),
                     city=params["city"],
                     pincode=params["pincode"],
                     idempotency_key=key,
@@ -239,7 +242,7 @@ class Writer:
     async def _try_later(self, case_id: int, error: str, wait: float) -> None:
         async with self._sessions.begin() as session:
             case = await session.get_one(RescueCase, case_id, with_for_update=True)
-            delay = max(wait, min(FIRST_RETRY * 2 ** min(case.failures, 10), MAX_RETRY))
+            delay = max(wait, min(self._first_retry * 2 ** min(case.failures, 10), MAX_RETRY))
             case.failures += 1
             case.last_error = error
             case.next_try_at = self._now() + timedelta(seconds=delay)
@@ -259,7 +262,8 @@ def _is_done(operation: TMSOperation, shipment: ShipmentState) -> bool:
     """Whether the shipment already shows what this operation asks for."""
     match operation.kind:
         case "address":
-            return shipment.address.model_dump() == operation.params
+            there = shipment.address.model_dump()
+            return (there | {"landmark": there["landmark"] or None}) == {"landmark": None} | operation.params
         case "payment_mode":
             return shipment.payment_mode != "COD" and shipment.payment_link is not None
         case "reattempt":

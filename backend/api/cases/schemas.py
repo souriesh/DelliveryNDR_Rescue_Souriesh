@@ -32,7 +32,8 @@ class CorrectAddress(Request):
 
     type: Literal["correct_address"]
     line1: LineWithNumber = Field(repr=False)  # must include the house number
-    landmark: Line = Field(repr=False)
+    # Only a new address needs one. service.py refuses to leave it out for a new house or street.
+    landmark: Line | None = Field(default=None, repr=False)
     pincode: Annotated[str, _line(r"^[1-9][0-9]{5}$")] = Field(repr=False)
     city: Line | None = Field(default=None, repr=False)  # the current city is kept if not given
     date: date

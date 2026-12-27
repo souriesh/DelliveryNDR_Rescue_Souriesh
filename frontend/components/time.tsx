@@ -20,7 +20,22 @@ export function DateTime({ value }: { value: string }) {
   );
 }
 
-export function RelativeTime({ value }: { value: string }) {
+const clock = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" });
+const calendar = (language: string) =>
+  new Intl.DateTimeFormat(language === "hi" || language === "ta" ? `${language}-IN` : "en-IN", {
+    timeZone: "Asia/Kolkata",
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
+
+export const clockTime = (value: string) => clock.format(new Date(value));
+export const dayKey = (value: string) => calendar("en").format(new Date(value));
+
+/** The heading above the messages of a day, in the language of the chat. */
+export const dayName = (value: string, language: string) => calendar(language).format(new Date(value));
+
+export function RelativeTime({ value, short }: { value: string; short?: boolean }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -28,15 +43,16 @@ export function RelativeTime({ value }: { value: string }) {
   }, []);
   return (
     <time dateTime={value} title={exact.format(new Date(value))} className="whitespace-nowrap">
-      {ago(now - new Date(value).getTime())}
+      {since(now - new Date(value).getTime())}
+      {!short && " ago"}
     </time>
   );
 }
 
-function ago(ms: number): string {
+function since(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000));
-  if (seconds < 60) return `${seconds}s ago`;
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
-  return `${Math.floor(seconds / 86400)}d ago`;
+  if (seconds < 60) return `${seconds}s`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h`;
+  return `${Math.floor(seconds / 86400)}d`;
 }

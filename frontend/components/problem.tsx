@@ -22,7 +22,7 @@ export function ProblemNotice({ problem }: { problem: Problem }) {
   return (
     <div role="alert" className="border-b border-bad/30 bg-bad-soft px-4 py-3 text-sm sm:px-8">
       <strong className="font-semibold text-bad">{PROBLEMS[problem].title}.</strong> {PROBLEMS[problem].help}{" "}
-      <code className="rounded bg-surface px-1.5 py-0.5 font-mono">{PROBLEMS[problem].command}</code>
+      <code className="rounded bg-background px-1.5 py-0.5 font-mono">{PROBLEMS[problem].command}</code>
     </div>
   );
 }
