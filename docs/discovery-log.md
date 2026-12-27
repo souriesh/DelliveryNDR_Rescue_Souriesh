@@ -191,7 +191,7 @@ These were made by the project team and should be confirmed with the client.
   - Deployed to Firebase and AWS.
 - **Decided:** the staff password was removed, so the console is public and must only hold sandbox data.
 - **Result:** 300 of 300 sample chats and 103 of 103 harder cases correct, no safety rule broken, about ₹0.015 of AI cost per sample chat.
-- **Later that day, after a check against the brief:** every failure reason got its own first message, the console shows one timeline per shipment, and the discovery note was cut to two pages. Tone, allowed actions and languages can now be set for each brand.
+- **Later that day, after a check against the brief:** every failure reason got its own first message, the console shows one timeline per shipment, and the discovery note was cut to two pages. Tone, allowed actions and languages can now be set for each brand in the console.
 
 ## 5. Progress Log by Component
 

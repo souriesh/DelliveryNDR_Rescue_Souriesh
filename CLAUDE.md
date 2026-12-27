@@ -35,7 +35,7 @@ The client's test hooks are in `backend/api/evaluation/` (`POST /api/eval/conver
 
 Pages never poll. `core/live.py` tells open pages after each commit (server-sent events), so save through the app's own sessions. It works for one backend process only.
 
-Settings per brand (tone, actions, languages) are in `backend/core/brands.toml`. The client has given no brand rules, so real brands there differ in tone only. Do not switch off an action or language for a real brand without the client's rule.
+Settings per brand (tone, actions, languages) are edited in the console and stored in `brand_settings` (`backend/api/brands/`). `backend/core/brands.toml` holds the first settings. Read them with `load_rules`, never from the file directly. The client's test hooks use only the file, so console changes cannot break them. The client has given no brand rules, so real brands there differ in tone only. Do not switch off an action or language for a real brand without the client's rule.
 
 Never count a booking as a rescue. Only a TMS status listed in `TMS_DELIVERED_STATUSES` means delivered.
 

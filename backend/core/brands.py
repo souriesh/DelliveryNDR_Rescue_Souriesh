@@ -1,4 +1,5 @@
-"""What differs between brands. The settings and their meaning are in brands.toml."""
+"""What differs between brands. brands.toml holds the first settings. What staff save in the console
+comes before them: see api/brands/service.py."""
 
 import tomllib
 from pathlib import Path
@@ -39,17 +40,17 @@ class Brand(BaseModel):
 DEFAULT = Brand()
 
 
-def _key(name: str) -> str:
+def brand_key(name: str) -> str:
     return " ".join(name.split()).casefold()
 
 
 def read(text: str) -> dict[str, Brand]:
     """Raises for a mistake, so that the backend does not start with half of the rules."""
-    return {_key(name): Brand.model_validate(values) for name, values in tomllib.loads(text).items()}
+    return {brand_key(name): Brand.model_validate(values) for name, values in tomllib.loads(text).items()}
 
 
 BRANDS = read(Path(__file__).with_name("brands.toml").read_text(encoding="utf-8"))
 
 
 def brand_rules(name: str) -> Brand:
-    return BRANDS.get(_key(name), DEFAULT)
+    return BRANDS.get(brand_key(name), DEFAULT)

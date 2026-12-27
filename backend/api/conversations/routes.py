@@ -13,6 +13,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.brands.service import load_rules
 from api.cases.models import RescueCase
 from api.cases.rules import available_slots
 from api.cases.service import is_opted_out
@@ -33,7 +34,6 @@ from api.conversations.schemas import (
     StartChat,
 )
 from api.ndrs.models import NDREvent
-from core.brands import brand_rules
 from core.db import Sessions
 from core.deps import Session, TenantId, get_sessions
 from core.live import BEAT, Changes, message, stream
@@ -167,7 +167,7 @@ async def _view(session: AsyncSession, chat: Conversation, ndr: NDREvent) -> Cha
     slots: list[SlotChoice] = []
     form = None
     if asking and chat.stage == "asking":
-        allowed = brand_rules(ndr.brand).actions
+        allowed = (await load_rules(session, chat.tenant_id, ndr.brand)).actions
         choices = [value for value, action in FIRST_CHOICES.items() if action in allowed] + ["human"]
     if asking and chat.stage in ("confirm", "confirm_stop"):
         choices = ["yes", "no"]

@@ -19,6 +19,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from api.brands.service import load_rules
 from api.cases import service
 from api.cases.models import OptOut, RescueCase, TMSOperation
 from api.cases.rules import IST, available_slots
@@ -37,7 +38,7 @@ from api.conversations.privacy import (
     says_something,
 )
 from api.ndrs.models import NDREvent
-from core.brands import brand_rules
+from core.brands import Brand
 from core.db import Sessions
 from integrations.ai.sarvam import MODEL, Intent, SafeText, SarvamClient, Usage
 from integrations.tms.client import TMSClient, TMSError
@@ -87,7 +88,7 @@ async def open_conversation(session: AsyncSession, ndr: NDREvent, now: datetime)
     if await session.scalar(select(exists().where(RescueCase.ndr_event_id == ndr.id))):
         raise CannotOpen("already_handled")
 
-    rules = brand_rules(ndr.brand)
+    rules = await load_rules(session, ndr.tenant_id, ndr.brand)
     language = rules.language(ndr.preferred_language)
     token = secrets.token_urlsafe(24)
     conversation_id = await session.scalar(
@@ -261,7 +262,8 @@ class Agent:
                     continue
                 chat.reminded_at = now
                 if await self._may_speak(session, chat, ndr):
-                    reminder = wording.for_brand("reminder", brand_rules(ndr.brand))
+                    rules = await load_rules(session, self._tenant_id, ndr.brand)
+                    reminder = wording.for_brand("reminder", rules)
                     _say(session, chat.id, wording.say(reminder, chat.language, brand=ndr.brand), now)
 
     # Outcomes
@@ -358,6 +360,7 @@ class Agent:
             case = await session.scalar(select(RescueCase).where(RescueCase.ndr_event_id == ndr.id))
             case_status = case.status if case else None
             opted_out = await service.is_opted_out(session, self._tenant_id, ndr.phone)
+            rules = await load_rules(session, self._tenant_id, ndr.brand)
         if not waiting:
             return False
 
@@ -412,7 +415,6 @@ class Agent:
         if not in_time and batch[0].action is not None:
             return await self._apply(chat, ndr, batch, Turn(state), chat.language)  # a repeated click
         said, language = await self._understand(chat, ndr, state, batch)
-        rules = brand_rules(ndr.brand)
         if said and said.language and said.language not in rules.languages:
             said = replace(said, language=None)  # so the languages of the brand are offered
         chosen = said.language if said else None
@@ -422,7 +424,9 @@ class Agent:
         if case_status in ("writing", "resolved") and state.stage in flow.WAITING:
             state.stage = "writing"  # someone recorded a choice on the case meanwhile
         turn = flow.respond(state, said, self._now(), rules) if said else _use_buttons(state)
-        turn = await self._write_freely(chat, ndr, turn, state, batch, language)
+        # The AI does not know which actions a brand leaves out, and could offer one.
+        may_write = not rules.restricted
+        turn = await self._write_freely(chat, ndr, turn, state, batch, language, may_write)
 
         asked_to_stop = state.stage == "confirm_stop" and turn.effect == "opt_out"
         if (turn.effect == "submit" or asked_to_stop) and not in_time:
@@ -545,12 +549,15 @@ class Agent:
         state: State,
         batch: list[Message],
         language: str,
+        may_write: bool,
     ) -> Turn:
         """Let the AI word a reply to talk, or use the fixed sentence when it breaks a guideline."""
         replies = []
         for key, values in turn.replies:
             if key == "free":
-                text = await self._suggest(chat, ndr, state, batch, language, clear=values["clear"])
+                text = None
+                if may_write:
+                    text = await self._suggest(chat, ndr, state, batch, language, clear=values["clear"])
                 replies.append(("free", {"text": text}) if text else (values["instead"], {}))
             else:
                 replies.append((key, values))
@@ -566,8 +573,8 @@ class Agent:
         *,
         clear: bool,
     ) -> str | None:
-        if self._ai is None or brand_rules(ndr.brand).restricted:
-            return None  # the AI does not know which actions a brand leaves out, and could offer one
+        if self._ai is None:
+            return None
         async with self._sessions() as session:
             before = list(
                 await session.scalars(
@@ -731,8 +738,10 @@ class Agent:
                 .values(handled=True, intent=intent)
             )
             if may_speak:
+                rules = await load_rules(session, self._tenant_id, ndr.brand)
                 for key, values in turn.replies:
-                    _say(session, chat.id, _render(key, values, turn.state, ndr, language, now), now)
+                    text = _render(key, values, turn.state, ndr, language, now, rules)
+                    _say(session, chat.id, text, now)
         return True
 
     async def _wait_for_tms(self, conversation_id: int) -> None:
@@ -908,12 +917,17 @@ def _not_allowed(state: State, code: str, now: datetime) -> Turn:
 
 
 def _render(
-    key: str, values: dict[str, Any], state: State, ndr: NDREvent, language: str, now: datetime
+    key: str,
+    values: dict[str, Any],
+    state: State,
+    ndr: NDREvent,
+    language: str,
+    now: datetime,
+    rules: Brand,
 ) -> str:
     if key == "free":
         return str(values["text"])
     draft = state.draft
-    rules = brand_rules(ndr.brand)
     texts = {"brand": ndr.brand, **wording.brand_words(rules, language)}
     if "link" in values:
         texts["link"] = values["link"]

@@ -10,6 +10,8 @@ export const REASONS: Record<string, string> = {
 
 export const LANGUAGES: Record<string, string> = { en: "English", hi: "Hindi", hinglish: "Hinglish", ta: "Tamil" };
 
+export const TONES: Record<string, string> = { standard: "Standard", friendly: "Friendly", formal: "Formal" };
+
 export const RESOLUTIONS: Record<string, string> = {
   reschedule: "New delivery slot",
   correct_address: "Corrected address",
@@ -57,6 +59,8 @@ const CODES: Record<string, string> = {
   not_understood: "The bot could not understand the customer after three tries.",
   address_and_payment: "The customer wants to correct the address and pay online. One case can only hold one of these.",
   not_allowed_for_brand: "The customer wants something that the assistant may not do for this brand. Please decide.",
+  brand_changed: "Someone else changed this brand after you opened it. Close the form and open it again to see their change.",
+  unknown_brand: "We have no failed delivery for this brand.",
   landmark_required: "A new address needs a landmark.",
   payment_problem: "The customer says they paid, cannot pay with the link, or wants to pay cash. Check the payment before you answer.",
   unclear_stop: "The customer may want us to stop messaging them, but did not answer clearly.",

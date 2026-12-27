@@ -26,6 +26,7 @@ TOPICS = {
     "opt_outs": "chats",
     "audit_events": "chats",
     "shipment_checks": "chats",
+    "brand_settings": "chats",
     "ingestion_runs": "ingestion",
     "ndr_events": "ingestion",
     "ndr_quarantine": "ingestion",

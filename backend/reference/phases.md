@@ -193,7 +193,10 @@ The frontend is a separate Next.js app in `frontend/`. It covers what the backen
 
 ## Settings per brand (built 2026-12-27)
 
-- **File:** `core/brands.toml`, read and checked at start by `core/brands.py`. A brand that is not listed gets the defaults: every action, every language, standard tone. A change needs a new deployment.
+- **Console:** page `/brands`, API `GET` and `POST /brands`, table `brand_settings` (migration `0008`). A change counts from the next message on. Rows are only added, so they are also the history. Whoever saves second gets `brand_changed`.
+- **File:** `core/brands.toml` holds the first settings, checked at start. What is saved in the console comes before it. A brand in neither gets every action, every language and the standard tone.
+- **Client's test hooks:** use only the file, because their `eval-…` tenants have no saved settings.
+- **Known limit:** there is no login, so anyone with the address can change these settings.
 - **Tone:** changes only the greeting and the reminder.
 - **Actions:** a missing one has no button. Online payment is declined with a fixed sentence. A new address or a return goes to operations. `cases/service.py` refuses it too, but staff may make an exception.
 - **Languages:** the first one is used when the customer's language is not known or not offered.

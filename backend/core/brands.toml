@@ -1,4 +1,5 @@
-# How the assistant behaves for each brand. Deploy again after a change.
+# The first settings of each brand. Staff change them in the console, under Brand settings, and what they
+# save there comes before this file. The client's test hooks (/api/eval) only ever use this file.
 #
 # A brand that is not listed gets the defaults: every action, every language, standard tone.
 #

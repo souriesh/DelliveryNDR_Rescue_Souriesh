@@ -5,6 +5,7 @@ import asyncio
 from alembic import context
 from sqlalchemy import Connection
 
+import api.brands.models
 import api.cases.models
 import api.conversations.models
 import api.ndrs.models

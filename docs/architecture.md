@@ -62,7 +62,7 @@
 - **Webhook:** it only wakes the poller. The poller also checks regularly, so a lost webhook does not lose an NDR.
 - **Test hooks:** they use the same agent and rules as real chats, with the tester's own TMS key and separate data.
 - **Privacy:** voice recordings are the one exception to the privacy filter. They go to Sarvam unfiltered, for the demo only.
-- **Settings per brand:** `backend/core/brands.toml` sets the tone, the actions the assistant may offer, and the languages. STOP, asking for a person and the safety rules are the same for every brand.
+- **Settings per brand:** staff edit the tone, the actions the assistant may offer, and the languages on the Brand settings page. Every change is kept with the name of the person. STOP, asking for a person and the safety rules are the same for every brand.
 - **Timeline:** the console shows one list per shipment, with every failed attempt, message, choice, TMS write and takeover (`api/operations/timeline.py`). It never holds what a message said.
 - **Human takeover:** staff can take over a chat in the console at any time. The assistant then stops replying.
 

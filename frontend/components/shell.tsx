@@ -33,6 +33,10 @@ const GROUPS: { name: string; pages: Entry[] }[] = [
       { href: "/data-issues", label: "Data issues", short: "Issues", icon: "alert" },
     ],
   },
+  {
+    name: "Settings",
+    pages: [{ href: "/brands", label: "Brand settings", short: "Brands", icon: "sliders" }],
+  },
 ];
 
 /** The frame around every staff screen. The path is only known in the browser, hence the Suspense. */
@@ -139,7 +143,7 @@ function TabBar({ pathname }: { pathname: string | null }) {
   return (
     <nav
       aria-label="Main"
-      className="sticky bottom-0 z-10 grid shrink-0 grid-cols-6 border-t border-line bg-background pb-[env(safe-area-inset-bottom)] md:hidden"
+      className="sticky bottom-0 z-10 grid shrink-0 grid-cols-7 border-t border-line bg-background pb-[env(safe-area-inset-bottom)] md:hidden"
     >
       {GROUPS.flatMap(({ pages }) => pages).map(({ href, short, icon }) => {
         const badge = badges[href];

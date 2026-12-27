@@ -9,6 +9,7 @@ from collections.abc import AsyncIterator
 from fastapi import Depends, FastAPI, Request, Response
 from sqlalchemy import text
 
+from api.brands.routes import router as brands_router
 from api.cases.routes import router as cases_router
 from api.cases.writer import Writer
 from api.conversations.agent import Agent
@@ -90,6 +91,7 @@ app.include_router(conversations_router)
 app.include_router(speech_router)
 app.include_router(operations_router)
 app.include_router(evaluation_router)
+app.include_router(brands_router)
 
 
 @app.get("/health")

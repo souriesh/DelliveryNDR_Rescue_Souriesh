@@ -15,6 +15,7 @@ from sqlalchemy import make_url, text
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
+import api.brands.models
 import api.cases.models
 import api.conversations.models
 import api.ndrs.models

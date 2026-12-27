@@ -172,6 +172,14 @@ export type Shipment = {
   checked_at: string;
 };
 
+export type BrandRules = { tone: string; actions: string[]; languages: string[] };
+
+export type BrandSettings = {
+  brands: (BrandRules & { brand: string; version: number; changed_by: string | null; changed_at: string | null })[];
+  changes: (BrandRules & { brand: string; operator: string; at: string })[];
+  greetings: Record<string, string>;
+};
+
 export type BrandResult = {
   brand: string;
   ndrs: number;

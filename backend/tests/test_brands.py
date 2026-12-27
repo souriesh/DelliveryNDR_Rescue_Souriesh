@@ -1,11 +1,13 @@
 """Settings per brand. The TMS and the AI are fakes."""
 
+import asyncio
 from datetime import timedelta
 
 import pytest
 from pydantic import ValidationError
 
-import main
+from api.brands.models import BrandSetting
+from api.brands.service import load_rules
 from api.cases.models import RescueCase
 from api.cases.schemas import PayOnline
 from api.cases.service import NotAllowed, choose_resolution
@@ -15,6 +17,7 @@ from core.brands import DEFAULT, Brand, brand_rules, read
 from tests.database import with_database
 from tests.test_cases import TOMORROW
 from tests.test_conversations import ADDRESS_TEXT, Chat, press
+from tests.test_operations import Desk
 
 
 def test_the_file_restricts_no_real_brand():
@@ -184,5 +187,105 @@ def test_a_language_the_brand_does_not_use(branded):
     branded(body, {"languages": ["en", "hi"]})
 
 
-def test_the_app_loads_the_settings():
-    assert main.app and brands.BRANDS
+# Changing them in the console
+
+
+EVERYTHING = {
+    "tone": "standard",
+    "actions": sorted(brands.EVERY_ACTION),
+    "languages": ["en", "hi", "hinglish", "ta"],
+}
+
+
+@pytest.fixture
+def console():
+    def run(body):
+        async def inner(sessions):
+            world = Desk(sessions)
+            await world.set_up()
+            await body(world, world.as_("Asha"))
+
+        with_database(inner)
+
+    return run
+
+
+def change(version=0, brand="Plum", **rules):
+    return {"brand": brand, "version": version, "rules": EVERYTHING | rules}
+
+
+def test_a_change_counts_from_the_next_message_on(console):
+    async def body(world, client):
+        [plum] = (await client.get("/brands")).json()["brands"]
+        assert (plum["brand"], plum["version"], plum["changed_by"]) == ("Plum", 0, None)
+        assert "pay_online" in await buttons(world)
+
+        without = sorted(brands.EVERY_ACTION - {"pay_online"})
+        reply = await client.post("/brands", json=change(tone="formal", actions=without))
+        [plum] = reply.json()["brands"]
+        assert (plum["tone"], plum["version"], plum["changed_by"]) == ("formal", 1, "Asha")
+        assert "pay_online" not in await buttons(world)
+        assert (await world.say("Can I pay by UPI?"))[0].startswith("Online payment is not available")
+
+        await world.store("NDR2", awb="DLV2")
+        await world.open("NDR2")
+        assert (await world.bot())[-1].startswith("Dear customer")
+
+        assert (await client.post("/brands", json=change(version=1))).status_code == 200
+        assert "pay_online" in await buttons(world)
+        changes = (await client.get("/brands")).json()["changes"]
+        assert [entry["tone"] for entry in changes] == ["standard", "formal"]  # nothing is lost
+
+    console(body)
+
+
+def test_nobody_overwrites_a_change_they_did_not_see(console):
+    async def body(world, client):
+        assert (await client.post("/brands", json=change(tone="formal"))).status_code == 200
+        late = await world.as_("Ben").post("/brands", json=change(tone="friendly"))
+        assert (late.status_code, late.json()["detail"]) == (409, "brand_changed")
+        at_once = await asyncio.gather(
+            *(client.post("/brands", json=change(1, tone=tone)) for tone in ("friendly", "standard"))
+        )
+        assert sorted(reply.status_code for reply in at_once) == [200, 409]
+        assert (await client.get("/brands")).json()["brands"][0]["version"] == 2
+
+    console(body)
+
+
+def test_saving_the_same_settings_again_is_no_change(console):
+    async def body(world, client):
+        await client.post("/brands", json=change(tone="formal"))
+        reply = await client.post("/brands", json=change(1, tone="formal"))
+        assert reply.json()["brands"][0]["version"] == 1 and len(reply.json()["changes"]) == 1
+
+    console(body)
+
+
+def test_what_cannot_be_saved(console):
+    async def body(world, client):
+        for wrong in (
+            {"actions": ["pay_online"]},
+            {"languages": []},
+            {"languages": ["fr"]},
+            {"tone": "rude"},
+        ):
+            assert (await client.post("/brands", json=change(**wrong))).status_code == 422
+        assert (await client.post("/brands", json=change(brand="Nobody"))).status_code == 404
+        reply = await world.as_("").post("/brands", json=change())
+        assert (reply.status_code, reply.json()["detail"]) == (409, "name_needed")
+        elsewhere = {"Sec-Fetch-Site": "cross-site"}
+        assert (await client.post("/brands", json=change(), headers=elsewhere)).status_code == 403
+        assert await world.rows(BrandSetting) == []
+
+    console(body)
+
+
+def test_the_clients_test_hooks_never_see_a_change(console):
+    async def body(world, client):
+        await client.post("/brands", json=change(tone="formal", actions=["reschedule"]))
+        async with world.sessions() as session:
+            assert (await load_rules(session, "t1", " plum ")).restricted
+            assert await load_rules(session, "eval-abc", "Plum") == DEFAULT
+
+    console(body)
