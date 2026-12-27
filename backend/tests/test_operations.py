@@ -492,6 +492,7 @@ def test_the_timeline_holds_every_event_of_a_shipment(desk):
             ("tms", "status_seen"),
         ):
             assert expected in seen, expected
+        assert seen.index(("customer", "resolution_chosen")) < seen.index(("system", "tms_requested"))
         assert seen.count(("bot", "chat_opened")) == seen.count(("bot", "reminder_sent")) == 1
         assert PHONE not in reply.text and "this is Asha" not in reply.text  # no customer data, no texts
 

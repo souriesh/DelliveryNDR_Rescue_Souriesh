@@ -67,13 +67,7 @@ async def load_timeline(session: AsyncSession, tenant_id: str, awb: str) -> list
                 understood = {"intent": message.intent} if message.intent else {}
                 add(message.at, message.sender, event, ndr.ndr_id, message.operator, **understood)
 
-        for action in await session.scalars(
-            select(TMSOperation).where(TMSOperation.case_id == case_id).order_by(TMSOperation.id)
-        ):
-            add(action.created_at, "system", "tms_requested", ndr.ndr_id, operation=action.kind)
-            if action.status == "cancelled" and action.finished_at:  # the other results are audit events
-                add(action.finished_at, "system", "tms_cancelled", ndr.ndr_id, operation=action.kind)
-
+        # Before the writes: a choice and its writes are saved at the same instant, and the choice came first.
         for entry in await session.scalars(
             select(AuditEvent)
             .where(
@@ -85,6 +79,13 @@ async def load_timeline(session: AsyncSession, tenant_id: str, awb: str) -> list
             .order_by(AuditEvent.id)
         ):
             add(entry.at, entry.actor, entry.event, ndr.ndr_id, entry.operator, **entry.detail)
+
+        for action in await session.scalars(
+            select(TMSOperation).where(TMSOperation.case_id == case_id).order_by(TMSOperation.id)
+        ):
+            add(action.created_at, "system", "tms_requested", ndr.ndr_id, operation=action.kind)
+            if action.status == "cancelled" and action.finished_at:  # the other results are audit events
+                add(action.finished_at, "system", "tms_cancelled", ndr.ndr_id, operation=action.kind)
 
     if ndrs:
         seen = await session.scalar(
