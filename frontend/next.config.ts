@@ -12,6 +12,7 @@ const rewrites = () => [
   { source: "/api/operations/:path*", destination: `${backend}/operations/:path*` },
   { source: "/api/ndrs/:path*", destination: `${backend}/ndrs/:path*` },
   { source: "/api/cases/:path*", destination: `${backend}/cases/:path*` },
+  { source: "/api/brands", destination: `${backend}/brands` },
   { source: "/api/conversations", destination: `${backend}/conversations` },
   { source: "/api/chat/:path*", destination: `${backend}/chat/:path*` },
 ];
